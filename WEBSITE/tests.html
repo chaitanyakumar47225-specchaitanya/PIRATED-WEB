@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Tests in PIRATED WEB">
+  <meta name="theme-color" content="#07111f">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <title>Tests | PIRATED WEB</title>
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <script type="module" src="/assets/js/pages/tests.js" defer></script>
+</head>
+<body>
+<div class="site-shell">
+
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="topbar-actions">
+    <button class="back-button" type="button" data-back="/classes.html" aria-label="Go back">←</button>
+    <a class="brand" href="/dashboard.html" aria-label="PIRATED WEB dashboard">
+      <span class="brand-mark" aria-hidden="true">PW</span>
+      <span class="brand-copy"><small>Student learning portal</small><strong>PIRATED WEB</strong></span>
+    </a>
+  </div>
+  <div class="topbar-actions">
+    <a class="icon-button notification-button" href="/notifications.html" aria-label="Open notifications">✦<span class="notification-badge" data-notification-count hidden>0</span></a>
+    <a class="icon-button" href="/account.html" aria-label="Open account"><span class="avatar" data-user-initial>U</span></a>
+    <button class="button button-secondary button-small" type="button" data-logout>Log out</button>
+  </div>
+</header>
+
+<main id="main" class="page">
+
+<section class="hero"><div class="hero-row"><div><p class="eyebrow">Assessment</p><h1>Tests</h1><p>Attempt live tests and review graded past attempts. Correct answers are kept in an administrator-only collection until grading is published.</p></div><div class="tabs"><button class="tab active" type="button" data-test-tab="live">Live</button><button class="tab" type="button" data-test-tab="past">Past</button></div></div></section>
+<section class="section"><div id="testList" class="list" aria-live="polite"><div class="skeleton"></div></div></section>
+
+<footer class="footer"><span><span data-current-year></span> © PIRATED WEB</span><span>Secure learning portal</span></footer>
+</main>
+</div>
+<div id="toastRegion" class="toast-region" aria-live="polite"></div>
+</body>
+</html>

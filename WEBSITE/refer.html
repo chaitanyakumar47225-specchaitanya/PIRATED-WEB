@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Refer in PIRATED WEB">
+  <meta name="theme-color" content="#07111f">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <title>Refer | PIRATED WEB</title>
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <script type="module" src="/assets/js/pages/refer.js" defer></script>
+</head>
+<body>
+<div class="site-shell">
+
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="topbar-actions">
+    <button class="back-button" type="button" data-back="/dashboard.html" aria-label="Go back">←</button>
+    <a class="brand" href="/dashboard.html" aria-label="PIRATED WEB dashboard">
+      <span class="brand-mark" aria-hidden="true">PW</span>
+      <span class="brand-copy"><small>Student learning portal</small><strong>PIRATED WEB</strong></span>
+    </a>
+  </div>
+  <div class="topbar-actions">
+    <a class="icon-button notification-button" href="/notifications.html" aria-label="Open notifications">✦<span class="notification-badge" data-notification-count hidden>0</span></a>
+    <a class="icon-button" href="/account.html" aria-label="Open account"><span class="avatar" data-user-initial>U</span></a>
+    <button class="button button-secondary button-small" type="button" data-logout>Log out</button>
+  </div>
+</header>
+
+<main id="main" class="page">
+
+<section class="page-heading"><p class="eyebrow">Referral program</p><h1>Refer a student</h1><p>A referral is accepted only when the target Login ID exists, the one-time security code matches, the target has not been referred before, and the target is not your own account.</p></section>
+<section class="grid grid-2">
+  <article class="card"><p class="label">Submitted by</p><h2 data-user-name>User</h2><p><span data-user-login></span> · <span data-user-course></span></p><div class="badge badge-warning">Commission processing may take up to 300 days</div></article>
+  <article class="card"><p class="label">Protection</p><h2>One account, one referral</h2><p>Self-referral and repeated referral attempts are rejected before the Firestore transaction commits.</p></article>
+</section>
+<section class="section card">
+  <form id="referForm" class="form" novalidate>
+    <div class="field"><label for="targetLoginId">Referred User ID</label><input class="input" id="targetLoginId" type="text" autocomplete="off" spellcheck="false" placeholder="USER_12pcm" required><div class="field-error" id="targetLoginIdError"></div></div>
+    <div class="field"><label for="securityCode">One-time Security Code</label><input class="input" id="securityCode" type="text" autocomplete="off" spellcheck="false" required><div class="field-error" id="securityCodeError"></div></div>
+    <div class="field"><label for="upiId">Payment UPI ID</label><input class="input" id="upiId" type="text" autocomplete="off" spellcheck="false" placeholder="name@bank" required><div class="field-error" id="upiIdError"></div></div>
+    <label class="checkbox"><input id="confirmReferral" type="checkbox"><span>I confirm that the information is correct and the target student has agreed to be referred.</span></label>
+    <button class="button" id="referButton" type="submit">Submit referral</button>
+    <div class="status" id="referStatus" role="status" aria-live="polite"></div>
+  </form>
+</section>
+
+<footer class="footer"><span><span data-current-year></span> © PIRATED WEB</span><span>Secure learning portal</span></footer>
+</main>
+</div>
+<div id="toastRegion" class="toast-region" aria-live="polite"></div>
+</body>
+</html>

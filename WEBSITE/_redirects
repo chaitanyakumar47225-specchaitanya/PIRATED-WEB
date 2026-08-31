@@ -1,0 +1,2 @@
+# Multi-page static site. Netlify serves /404.html for missing paths.
+/favicon.ico  /favicon.svg  301

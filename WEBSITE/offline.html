@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="PIRATED WEB offline page">
+  <meta name="theme-color" content="#07111f">
+  <meta name="color-scheme" content="dark">
+  <meta name="application-name" content="PIRATED WEB">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/assets/icons/icon-180.png">
+  <title>Offline | PIRATED WEB</title>
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <script type="module" src="/assets/js/shared/pwa.js" defer></script>
+</head>
+<body>
+  <main class="offline-layout">
+    <section class="offline-card" aria-labelledby="offlineTitle">
+      <span class="brand-mark offline-mark" aria-hidden="true">PW</span>
+      <p class="eyebrow">Connection unavailable</p>
+      <h1 id="offlineTitle">You are offline</h1>
+      <p>PIRATED WEB needs an internet connection to verify your account and securely load private course files. Reconnect, then try again.</p>
+      <div class="button-row mt-24">
+        <button class="button" type="button" id="retryConnection">Try again</button>
+        <a class="button button-secondary" href="/index.html">Return to login</a>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="/assets/js/pages/offline.js" defer></script>
+</body>
+</html>

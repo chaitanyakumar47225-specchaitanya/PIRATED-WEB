@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Account setup in PIRATED WEB">
+  <meta name="theme-color" content="#07111f">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <title>Account setup | PIRATED WEB</title>
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <script type="module" src="/assets/js/pages/setup.js" defer></script>
+</head>
+<body>
+<div class="site-shell">
+
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="topbar-actions">
+    <button class="back-button" type="button" data-back="/index.html" aria-label="Go back">←</button>
+    <a class="brand" href="/dashboard.html" aria-label="PIRATED WEB dashboard">
+      <span class="brand-mark" aria-hidden="true">PW</span>
+      <span class="brand-copy"><small>Student learning portal</small><strong>PIRATED WEB</strong></span>
+    </a>
+  </div>
+  <div class="topbar-actions">
+    
+    <a class="icon-button" href="/account.html" aria-label="Open account"><span class="avatar" data-user-initial>U</span></a>
+    <button class="button button-secondary button-small" type="button" data-logout>Log out</button>
+  </div>
+</header>
+
+<main id="main" class="page page-narrow">
+
+<section class="hero">
+  <p class="eyebrow">First-login security</p>
+  <h1>Change your password</h1>
+  <p>The temporary password must be replaced before the dashboard opens. Firebase Authentication performs the real password update.</p>
+</section>
+<section class="section card">
+  <div class="list-item mb-22"><div class="avatar" data-user-initial>U</div><div class="list-item-main"><small>Setting up account</small><strong data-user-name>Loading…</strong><span class="field-help"><span data-user-login></span> · <span data-user-course></span></span></div></div>
+  <form id="setupForm" class="form" novalidate>
+    <div class="field"><label for="currentPassword">Current temporary password</label><div class="password-row"><input class="input" id="currentPassword" type="password" autocomplete="current-password" required><button class="button button-secondary button-small" type="button" data-password-toggle="currentPassword">Show</button></div><div class="field-error" id="currentPasswordError"></div></div>
+    <div class="field"><label for="newPassword">New password</label><div class="password-row"><input class="input" id="newPassword" type="password" autocomplete="new-password" required><button class="button button-secondary button-small" type="button" data-password-toggle="newPassword">Show</button></div><div class="field-help">Use at least 10 characters with uppercase, lowercase, a number and a symbol.</div><div class="field-error" id="newPasswordError"></div></div>
+    <div class="field"><label for="confirmPassword">Confirm new password</label><div class="password-row"><input class="input" id="confirmPassword" type="password" autocomplete="new-password" required><button class="button button-secondary button-small" type="button" data-password-toggle="confirmPassword">Show</button></div><div class="field-error" id="confirmPasswordError"></div></div>
+    <button class="button" id="setupButton" type="submit">Change password and continue</button>
+    <div class="status" id="setupStatus" role="status" aria-live="polite"></div>
+  </form>
+</section>
+
+<footer class="footer"><span><span data-current-year></span> © PIRATED WEB</span><span>Secure learning portal</span></footer>
+</main>
+</div>
+<div id="toastRegion" class="toast-region" aria-live="polite"></div>
+</body>
+</html>
