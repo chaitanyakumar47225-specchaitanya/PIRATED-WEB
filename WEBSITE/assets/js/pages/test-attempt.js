@@ -48,7 +48,13 @@ else questionList.innerHTML = questions.map((question, index) => `
   </section>`).join("");
 
 const timerElement = document.getElementById("testTimer");
-const durationEnd = Math.min(end, Date.now() + Number(test.durationMinutes || 0) * 60000);
+const storageKey = `pirated_test_start_${attemptId}`;
+let testStartTime = Number(localStorage.getItem(storageKey));
+if (!testStartTime || testStartTime > Date.now()) {
+  testStartTime = Date.now();
+  localStorage.setItem(storageKey, String(testStartTime));
+}
+const durationEnd = Math.min(end, testStartTime + Number(test.durationMinutes || 0) * 60000);
 let submitted = false;
 let timer;
 
@@ -88,6 +94,7 @@ async function submitAttempt(autoSubmitted = false) {
       score: null,
       totalMarks: Number(test.totalMarks || 0)
     });
+    localStorage.removeItem(storageKey);
     setStatus(status, "Test submitted. Results will appear after administrator grading.", "success");
     setTimeout(() => location.replace("/tests.html"), 1000);
   } catch (error) {

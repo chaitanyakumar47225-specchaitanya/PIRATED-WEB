@@ -208,7 +208,10 @@ export class VideoCacheBridge {
   async initialize() {
     if (!VideoCacheBridge.supported()) throw new Error("This browser does not support the smart video cache.");
     navigator.serviceWorker.addEventListener("message", this.messageHandler);
-    await navigator.serviceWorker.register("/video-cache-sw.js", { scope: "/" });
+    let reg = await navigator.serviceWorker.getRegistration("/").catch(() => null);
+    if (!reg) {
+      await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    }
     await navigator.serviceWorker.ready;
     this.worker = workerTarget() || await waitForController();
     return this;

@@ -23,6 +23,13 @@ const courseModal = document.getElementById("courseModal");
 
 wirePasswordToggles();
 
+document.getElementById("adminModalLogout")?.addEventListener("click", async () => {
+  await signOut(auth);
+  courseModal.hidden = true;
+  form.reset();
+  setStatus(status, "Signed out successfully.", "info");
+});
+
 function showErrorFromQuery() {
   const code = new URLSearchParams(location.search).get("error");
   if (code === "missing-profile") setStatus(status, "Authentication succeeded, but no Firestore user profile exists for this account.", "error");

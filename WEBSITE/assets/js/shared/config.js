@@ -2,7 +2,9 @@ export const APP = Object.freeze({
   name: "PIRATED WEB",
   projectId: "awesome-f9dcf",
   authEmailDomain: "users.awesome-f9dcf.web.app",
-  driveRootFolderId: "1Syd9Fh4RdB-LAkUO0MHIWIng5ufILzdE"
+  driveRootFolderId: "1FATjsGNTuP-ju-pmq67_o0dQTL70zhOu",
+  class11FolderId: "146Q9WQnlbVNlkG1yK37tG7dheABsqrvv",
+  class12FolderId: "1rRRR2alWfHn3jiSHDGhc1IlC1XB4Gtlx" 
 });
 
 export const FIREBASE_CONFIG = Object.freeze({

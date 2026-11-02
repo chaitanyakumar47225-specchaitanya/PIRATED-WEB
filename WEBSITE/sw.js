@@ -1,6 +1,9 @@
 "use strict";
 
-const CACHE_VERSION = "pirated-web-shell-v6.0.0";
+// Import smart video cache service worker into unified worker
+importScripts("/video-cache-sw.js");
+
+const CACHE_VERSION = "pirated-web-shell-v6.1.0";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const PAGE_CACHE = `${CACHE_VERSION}-pages`;
 const OFFLINE_URL = "/offline.html";
@@ -23,7 +26,8 @@ const CORE_ASSETS = [
 
 const NEVER_CACHE_PREFIXES = [
   "/api/",
-  "/.netlify/functions/"
+  "/.netlify/functions/",
+  "/__pw_video__/"
 ];
 
 self.addEventListener("install", (event) => {

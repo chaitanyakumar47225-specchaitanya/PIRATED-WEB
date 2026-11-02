@@ -38,7 +38,7 @@
       <button class="button" id="loginButton" type="submit">Login</button>
       <div class="status" id="loginStatus" role="status" aria-live="polite"></div>
     </form>
-    <p class="field-help mt-24">Administrator and student accounts must first be created in Firebase Authentication and registered in the <code>users</code> collection.</p>
+    <p class="field-help mt-24">Administrator and student accounts are authenticated via Firebase. Need to set up the administrator account? <a href="/admin-setup.html" style="color: #38bdf8; text-decoration: underline;">Initialize Administrator Account</a></p>
   </section>
   <aside class="auth-visual" aria-label="Portal information">
     <div>
@@ -59,6 +59,9 @@
     <div class="grid grid-2 mt-20">
       <button class="action-card" type="button" data-admin-course="11_pcm"><span class="action-symbol">11</span><span class="action-copy"><strong>Class 11 PCM</strong><small>View Class 11 course resources</small></span><span class="action-arrow">→</span></button>
       <button class="action-card" type="button" data-admin-course="12_pcm"><span class="action-symbol">12</span><span class="action-copy"><strong>Class 12 PCM</strong><small>View Class 12 course resources</small></span><span class="action-arrow">→</span></button>
+    </div>
+    <div class="mt-20" style="text-align: right;">
+      <button class="button button-secondary button-small" type="button" id="adminModalLogout">Sign out / Switch account</button>
     </div>
   </section>
 </div>
