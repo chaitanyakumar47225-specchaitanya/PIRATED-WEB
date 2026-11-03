@@ -1,3 +1,4 @@
+import { formatMediaTime } from "../shared/video.js";
 import { collection, doc, getDoc, getDocs, query, where } from "https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js";
 import { db } from "../shared/firebase.js";
 import {
@@ -82,3 +83,31 @@ async function loadAnnouncements() {
 }
 
 loadAnnouncements();
+
+
+function loadContinueWatching() {
+  const section = document.getElementById("continueWatchingSection");
+  if (!section) return;
+  try {
+    const raw = localStorage.getItem("pw_last_watched");
+    if (!raw) return;
+    const item = JSON.parse(raw);
+    if (!item || !item.fileId || !item.title) return;
+    if (session.course !== item.course && session.profile.role !== "admin") return;
+
+    document.getElementById("continueSubject").textContent = item.subject || "Lecture";
+    document.getElementById("continueTitle").textContent = item.title;
+    const duration = Number(item.duration || 1);
+    const time = Number(item.time || 0);
+    const progress = Math.min(100, Math.max(0, Math.round((time / duration) * 100)));
+    document.getElementById("continueProgressBar").style.width = `${progress}%`;
+    document.getElementById("continueTimeText").textContent = `${formatMediaTime(time)} of ${formatMediaTime(duration)} (${progress}% completed)`;
+
+    const resumeBtn = document.getElementById("continueResumeButton");
+    resumeBtn.href = `/subject.html?folder=${encodeURIComponent(item.parentFolderId || "")}&open=${encodeURIComponent(item.fileId)}&resume=${time}`;
+    section.hidden = false;
+  } catch (err) {
+    console.warn("Could not load continue watching progress:", err);
+  }
+}
+loadContinueWatching();

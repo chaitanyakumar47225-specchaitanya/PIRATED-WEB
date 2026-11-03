@@ -3,6 +3,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
     <application
         android:allowBackup="true"
@@ -10,38 +11,18 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.PiratedWeb">
+        android:hardwareAccelerated="true"
+        android:theme="@style/Theme.PiratedWeb.NoActionBar">
 
         <activity
-            android:name=".ui.LoginActivity"
-            android:exported="true"
-            android:theme="@style/Theme.PiratedWeb.NoActionBar">
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <activity
-            android:name=".ui.DashboardActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".ui.CourseBrowserActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".ui.VideoPlayerActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize"
-            android:exported="false" />
-
-        <activity
-            android:name=".ui.TestsActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".ui.AccountActivity"
-            android:exported="false" />
 
     </application>
 

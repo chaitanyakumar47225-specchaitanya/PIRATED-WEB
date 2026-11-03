@@ -1,3 +1,85 @@
+
+function saveCurrentProgress() {
+  if (!currentViewingFile || !viewerVideo || !viewerVideo.duration || viewerVideo.duration <= 0) return;
+  const now = Date.now();
+  if (now - lastSaveProgressTime < 3500) return;
+  lastSaveProgressTime = now;
+
+  const currentTime = Math.floor(viewerVideo.currentTime);
+  const duration = Math.floor(viewerVideo.duration);
+  if (currentTime < 5) return;
+
+  const data = {
+    fileId: currentViewingFile.driveFileId,
+    title: currentViewingFile.name,
+    subject: currentFolder?.name || "Lecture",
+    parentFolderId: currentViewingFile.parentFolderId,
+    course: session.course,
+    time: currentTime,
+    duration: duration,
+    updatedAt: now
+  };
+  localStorage.setItem("pw_last_watched", JSON.stringify(data));
+  localStorage.setItem(`pw_prog_${currentViewingFile.driveFileId}`, String(currentTime));
+}
+
+function checkAndResumeProgress() {
+  if (!currentViewingFile || !viewerVideo) return;
+  const resumeParam = Number(new URLSearchParams(window.location.search).get("resume"));
+  const savedProg = Number(localStorage.getItem(`pw_prog_${currentViewingFile.driveFileId}`));
+  const targetTime = resumeParam > 0 ? resumeParam : (savedProg > 10 ? savedProg : 0);
+
+  if (targetTime > 10 && targetTime < (viewerVideo.duration || 99999) - 20) {
+    viewerVideo.currentTime = targetTime;
+    showToast(`Resumed at ${formatMediaTime(targetTime)}`, "info");
+  }
+}
+
+
+function renderCompanionMaterials(file) {
+  const container = document.getElementById("companionMaterials");
+  const list = document.getElementById("companionList");
+  if (!container || !list) return;
+
+  // Find all PDFs in the same parent folder
+  const pdfs = allItems.filter((item) => isPdfFile(item) && item.parentFolderId === file.parentFolderId);
+  if (!pdfs.length) {
+    container.hidden = true;
+    list.innerHTML = "";
+    return;
+  }
+
+  container.hidden = false;
+  list.innerHTML = pdfs.map((pdf) => `
+    <article class="list-item">
+      <div class="list-item-main">
+        <div><span class="badge badge-success">Notes / DPP</span></div>
+        <strong>${escapeHtml(pdf.name)}</strong>
+        <small>${formatBytes(pdf.size || 0)}</small>
+      </div>
+      <div class="list-item-actions">
+        <button class="button button-secondary button-small" type="button" data-preview-pdf="${escapeHtml(pdf.driveFileId)}">Preview Notes</button>
+        <button class="button button-small" type="button" data-download-pdf="${escapeHtml(pdf.driveFileId)}">Download PDF</button>
+      </div>
+    </article>`).join("");
+
+  list.querySelectorAll("[data-preview-pdf]").forEach((button) => button.addEventListener("click", () => {
+    const pdfItem = itemById.get(button.dataset.previewPdf);
+    if (pdfItem) void showViewer(pdfItem);
+  }));
+
+  list.querySelectorAll("[data-download-pdf]").forEach((button) => button.addEventListener("click", async () => {
+    const pdfItem = itemById.get(button.dataset.downloadPdf);
+    if (!pdfItem) return;
+    try {
+      const url = await createDriveTicket(pdfItem, session.course, "download");
+      window.location.assign(url);
+    } catch (err) {
+      showToast("Download failed.", "error");
+    }
+  }));
+}
+
 import { collection, getDocs, query, where } from "https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js";
 import { db } from "../shared/firebase.js";
 import { requireSession } from "../shared/auth.js";
@@ -60,6 +142,9 @@ let itemById = new Map();
 let videoCacheBridgePromise = null;
 let activeVideoState = null;
 let pendingWifiDecision = null;
+let currentViewingFile = null;
+let isPlayerLocked = false;
+let lastSaveProgressTime = 0;
 
 function updateVideoTime() {
   videoTime.textContent = `${formatMediaTime(viewerVideo.currentTime)} / ${formatMediaTime(viewerVideo.duration)}`;
@@ -506,9 +591,11 @@ async function prepareSmartVideo(file, requestId) {
 
 async function showViewer(file) {
   const requestId = ++viewerRequestId;
+  currentViewingFile = file;
   await closeViewerMedia();
   if (requestId !== viewerRequestId) return;
   document.getElementById("viewerTitle").textContent = file.name;
+  renderCompanionMaterials(file);
   viewerStatus.textContent = "Preparing secure access…";
   viewerModal.hidden = false;
   document.body.classList.add("modal-open");
@@ -725,3 +812,69 @@ try {
   renderEmpty(content, "Folder unavailable", "Refresh the page or ask the administrator to synchronise Google Drive.");
   showToast("Course content is temporarily unavailable.", "error");
 }
+
+
+// Mobile Video Gestures & Double-Tap Seek
+const videoContainer = document.getElementById("videoContainer");
+const seekOverlayLeft = document.getElementById("seekOverlayLeft");
+const seekOverlayRight = document.getElementById("seekOverlayRight");
+const playerLockOverlay = document.getElementById("playerLockOverlay");
+const videoLockBtn = document.getElementById("videoLockBtn");
+
+let lastTapTime = 0;
+let lastTapX = 0;
+
+function triggerSeekFeedback(direction) {
+  const overlay = direction === "left" ? seekOverlayLeft : seekOverlayRight;
+  if (!overlay) return;
+  overlay.hidden = false;
+  setTimeout(() => { overlay.hidden = true; }, 500);
+}
+
+if (videoContainer) {
+  videoContainer.addEventListener("touchend", (event) => {
+    if (isPlayerLocked) return;
+    const now = Date.now();
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    const rect = videoContainer.getBoundingClientRect();
+    const tapX = touch.clientX - rect.left;
+    const width = rect.width;
+
+    if (now - lastTapTime < 350 && Math.abs(tapX - lastTapX) < 80) {
+      // Double tap detected!
+      if (tapX < width * 0.45) {
+        seekVideo(-10);
+        triggerSeekFeedback("left");
+      } else if (tapX > width * 0.55) {
+        seekVideo(10);
+        triggerSeekFeedback("right");
+      }
+      lastTapTime = 0;
+    } else {
+      lastTapTime = now;
+      lastTapX = tapX;
+    }
+  });
+}
+
+if (videoLockBtn) {
+  videoLockBtn.addEventListener("click", () => {
+    isPlayerLocked = !isPlayerLocked;
+    playerLockOverlay.hidden = !isPlayerLocked;
+    videoLockBtn.textContent = isPlayerLocked ? "🔒 Locked" : "🔓 Lock";
+    showToast(isPlayerLocked ? "Player screen locked" : "Player unlocked", "info");
+  });
+}
+
+if (playerLockOverlay) {
+  playerLockOverlay.addEventListener("click", () => {
+    isPlayerLocked = false;
+    playerLockOverlay.hidden = true;
+    if (videoLockBtn) videoLockBtn.textContent = "🔓 Lock";
+    showToast("Player unlocked", "info");
+  });
+}
+
+viewerVideo.addEventListener("timeupdate", saveCurrentProgress);
+viewerVideo.addEventListener("loadedmetadata", checkAndResumeProgress);

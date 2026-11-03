@@ -50,6 +50,29 @@
   <article class="card"><p class="label">Current course</p><h2 data-user-course>Course</h2><p id="courseDescription">Physics, Chemistry, Mathematics and English resources.</p><div class="pill"><span data-user-login></span> · <span data-user-role></span></div></article>
   <article class="card"><p class="label">Account validity</p><div class="stat"><strong id="validityValue">∞</strong><span id="validityText">Unlimited access</span></div></article>
 </section>
+
+<section class="section" id="continueWatchingSection" hidden>
+  <div class="section-header">
+    <div><p class="eyebrow">Jump back in</p><h2>Continue watching</h2></div>
+  </div>
+  <div class="card continue-card" id="continueCard" style="display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; border-color: rgba(56, 189, 248, 0.4); background: linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(7, 17, 31, 0.95));">
+    <div style="flex: 1; min-width: 240px;">
+      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px;">
+        <span class="badge badge-success" id="continueBadge">Lecture In Progress</span>
+        <span class="field-help" id="continueSubject" style="color: #38bdf8; font-weight: 600;">PHYSICS</span>
+      </div>
+      <strong id="continueTitle" style="font-size: 1.15rem; color: #f8fafc; display: block; margin-bottom: 10px;">Lecture title</strong>
+      <div style="background: rgba(255,255,255,0.1); height: 6px; border-radius: 3px; overflow: hidden; margin-bottom: 6px; max-width: 480px;">
+        <div id="continueProgressBar" style="background: #38bdf8; height: 100%; width: 0%; transition: width 0.3s ease;"></div>
+      </div>
+      <small style="color: #94a3b8;" id="continueTimeText">0:00 / 0:00</small>
+    </div>
+    <div>
+      <a class="button button-small" id="continueResumeButton" href="/classes.html" style="font-size: 1rem; padding: 10px 20px;">▶ Resume Lecture</a>
+    </div>
+  </div>
+</section>
+
 <section class="section">
   <div class="section-header"><div><p class="eyebrow">Quick access</p><h2>Open a section</h2></div></div>
   <div class="grid grid-3">

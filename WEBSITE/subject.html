@@ -61,22 +61,35 @@
           </div>
           <progress id="videoCacheProgress" class="video-cache-progress" max="100" value="0">0%</progress>
         </section>
-        <video id="viewerVideo" class="viewer-video" controls controlslist="nodownload noplaybackrate" disablepictureinpicture preload="metadata" hidden></video>
+        <div class="video-container" id="videoContainer" style="position: relative; overflow: hidden; background: #000; border-radius: 8px;">
+          <video id="viewerVideo" class="viewer-video" controls controlslist="nodownload noplaybackrate" disablepictureinpicture preload="metadata" hidden style="width: 100%; display: block;"></video>
+          <div id="seekOverlayLeft" class="seek-overlay seek-overlay-left" hidden><div class="seek-badge">⏪ -10s</div></div>
+          <div id="seekOverlayRight" class="seek-overlay seek-overlay-right" hidden><div class="seek-badge">+10s ⏩</div></div>
+          <div id="playerLockOverlay" class="player-lock-overlay" hidden><div class="lock-shield">🔒 Screen Locked (Click button to unlock)</div></div>
+        </div>
         <div id="videoQuickControls" class="video-quick-controls" aria-label="Video playback controls" hidden>
-          <button id="videoBack10" class="button button-secondary button-small" type="button" aria-label="Go back 10 seconds" aria-keyshortcuts="ArrowLeft">← 10 seconds</button>
-          <button id="videoForward10" class="button button-secondary button-small" type="button" aria-label="Go forward 10 seconds" aria-keyshortcuts="ArrowRight">10 seconds →</button>
+          <button id="videoBack10" class="button button-secondary button-small" type="button" aria-label="Go back 10 seconds" aria-keyshortcuts="ArrowLeft">← 10s</button>
+          <button id="videoForward10" class="button button-secondary button-small" type="button" aria-label="Go forward 10 seconds" aria-keyshortcuts="ArrowRight">10s →</button>
+          <button id="videoLockBtn" class="button button-secondary button-small" type="button" title="Lock screen touches">🔓 Lock</button>
           <label class="video-speed-control" for="videoSpeed">
-            <span>Playback speed</span>
+            <span>Speed</span>
             <select id="videoSpeed" class="select select-compact" aria-label="Playback speed">
               <option value="0.5">0.5×</option>
               <option value="0.75">0.75×</option>
               <option value="1" selected>1×</option>
               <option value="1.25">1.25×</option>
               <option value="1.5">1.5×</option>
+              <option value="2">2.0×</option>
             </select>
           </label>
           <output id="videoTime" class="video-time" for="viewerVideo">0:00 / 0:00</output>
         </div>
+        <section id="companionMaterials" class="companion-materials mt-24" hidden>
+          <div class="section-header">
+            <div><p class="eyebrow">Classroom material</p><h3>Chapter Notes &amp; Practice Sheets (DPP)</h3></div>
+          </div>
+          <div id="companionList" class="list"></div>
+        </section>
       </div>
     </section>
   </div>
