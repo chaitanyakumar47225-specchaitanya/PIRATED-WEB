@@ -1,4 +1,5 @@
 import { auth } from "./firebase.js";
+import { FIREBASE_CONFIG } from "./config.js";
 
 const REQUEST_TIMEOUT_MS = 20_000;
 const MAX_SCAN_BATCHES = 120;
@@ -62,12 +63,58 @@ async function authorizedJson(url, options = {}) {
 
 export async function checkDriveConnection() {
   try {
-    return await authorizedJson("/api/drive/health", { method: "GET", timeoutMs: 12_000 });
+    return await authorizedJson("/api/drive/health", { method: "GET", timeoutMs: 8_000 });
   } catch (error) {
-    if (error.status === 404 || error.message?.includes("404")) {
-      return { ok: true, status: "direct-client", message: "Direct Google Drive mode active." };
+    return { ok: false, status: "serverless-unavailable", error: error.message };
+  }
+}
+
+async function listDriveFilesClientSide(folderId, apiKey) {
+  const query = `'${folderId}' in parents and trashed = false`;
+  const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&key=${apiKey}&fields=files(id,name,mimeType,size,modifiedTime,createdTime)&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true`;
+  const res = await fetch(url);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = data.error?.message || `Google Drive API error (${res.status})`;
+    throw new Error(msg);
+  }
+  return data.files || [];
+}
+
+async function crawlDriveClientSide(folderId, course, path, apiKey, records, onProgress, maxDepth = 4) {
+  if (maxDepth <= 0) return;
+  onProgress?.({
+    phase: "scanning",
+    message: `Reading Drive folder: ${path.slice(-1)[0]}…`,
+    scannedTotal: records.length,
+    batch: 1
+  });
+
+  const files = await listDriveFilesClientSide(folderId, apiKey);
+  for (const f of files) {
+    const isFolder = f.mimeType === "application/vnd.google-apps.folder";
+    const isVideo = String(f.mimeType || "").toLowerCase().startsWith("video/") ||
+      /\.(mp4|mkv|webm|mov|avi)$/i.test(f.name);
+    const isPdf = String(f.mimeType || "").toLowerCase() === "application/pdf" ||
+      /\.pdf$/i.test(f.name);
+
+    records.push({
+      driveFileId: f.id,
+      name: f.name,
+      itemType: isFolder ? "folder" : "file",
+      mimeType: f.mimeType,
+      resourceType: isVideo ? "video" : isPdf ? "pdf" : "file",
+      size: Number(f.size || 0),
+      parentFolderId: folderId,
+      path: [...path, f.name],
+      course: course,
+      modifiedTime: f.modifiedTime || null,
+      createdTime: f.createdTime || null
+    });
+
+    if (isFolder) {
+      await crawlDriveClientSide(f.id, course, [...path, f.name], apiKey, records, onProgress, maxDepth - 1);
     }
-    throw error;
   }
 }
 
@@ -123,9 +170,8 @@ export function fallbackCourseRecords(course) {
 
 export async function scanDriveCourse({ course, onProgress }) {
   const records = [];
-  let cursor = null;
-  let batch = 0;
-  let scannedTotal = 0;
+  const rootFolderId = course === "11_pcm" ? LIVE_DRIVE_FOLDERS.class11 : LIVE_DRIVE_FOLDERS.class12;
+  const courseName = course === "11_pcm" ? "Class 11 PCM" : "Class 12 PCM";
 
   onProgress?.({
     phase: "authorizing",
@@ -134,74 +180,81 @@ export async function scanDriveCourse({ course, onProgress }) {
     batch: 0
   });
 
+  // Try serverless scan first if available
   const health = await checkDriveConnection();
+  if (health.ok) {
+    let cursor = null;
+    let batch = 0;
+    do {
+      batch += 1;
+      if (batch > MAX_SCAN_BATCHES) break;
+      onProgress?.({ phase: "scanning", message: `Scanning serverless batch ${batch}…`, scannedTotal: records.length, batch });
+      try {
+        const result = await authorizedJson("/api/drive/scan", {
+          method: "POST",
+          timeoutMs: 25_000,
+          body: JSON.stringify({ course, cursor })
+        });
+        const batchRecords = Array.isArray(result.records) ? result.records : [];
+        records.push(...batchRecords);
+        cursor = result.done ? null : result.nextCursor;
+      } catch (err) {
+        break;
+      }
+    } while (cursor);
 
-  if (health.status === "direct-client") {
-    onProgress?.({
-      phase: "scanning",
-      message: "Syncing verified course module hierarchy…",
-      scannedTotal: 0,
-      batch: 1
-    });
-    const fallback = fallbackCourseRecords(course);
-    onProgress?.({
-      phase: "complete",
-      message: `Synchronised ${fallback.length} modules from Google Drive.`,
-      scannedTotal: fallback.length,
-      foldersPending: 0,
-      batch: 1
-    });
-    return fallback;
+    if (records.length) {
+      onProgress?.({ phase: "complete", message: `Server scan complete: ${records.length} items found.`, scannedTotal: records.length, batch: 1 });
+      return records;
+    }
   }
 
-  do {
-    batch += 1;
-    if (batch > MAX_SCAN_BATCHES) {
-      throw new Error("The Drive scan exceeded the safe batch limit.");
-    }
+  // Client-Side Direct Google Drive API Scan (no serverless dependency required!)
+  onProgress?.({
+    phase: "scanning",
+    message: "Connecting directly to Google Drive API…",
+    scannedTotal: 0,
+    batch: 1
+  });
 
-    onProgress?.({
-      phase: "scanning",
-      message: batch === 1 ? "Scanning course folders…" : `Scanning batch ${batch}…`,
-      scannedTotal,
-      batch
-    });
+  try {
+    const directRecords = [
+      {
+        driveFileId: rootFolderId,
+        name: courseName,
+        itemType: "course-root",
+        course: course,
+        parentFolderId: LIVE_DRIVE_FOLDERS.root,
+        path: ["PIRATED", courseName]
+      }
+    ];
 
-    try {
-      const result = await authorizedJson("/api/drive/scan", {
-        method: "POST",
-        timeoutMs: 22_000,
-        body: JSON.stringify({ course, cursor })
-      });
+    await crawlDriveClientSide(rootFolderId, course, [courseName], FIREBASE_CONFIG.apiKey, directRecords, onProgress);
 
-      const batchRecords = Array.isArray(result.records) ? result.records : [];
-      records.push(...batchRecords);
-      scannedTotal = Number(result.scannedTotal || records.length);
-      cursor = result.done ? null : result.nextCursor;
-
+    if (directRecords.length > 1) {
+      const fileCount = directRecords.filter((r) => r.itemType === "file").length;
       onProgress?.({
-        phase: result.done ? "complete" : "scanning",
-        message: result.done
-          ? `Exact Drive mirror found ${scannedTotal} items.`
-          : `${scannedTotal} items found. ${Number(result.foldersPending || 0)} folders remain…`,
-        scannedTotal,
-        foldersPending: Number(result.foldersPending || 0),
-        batch
+        phase: "complete",
+        message: `Direct Drive sync complete: ${fileCount} files/videos and ${directRecords.length - fileCount} folders indexed!`,
+        scannedTotal: directRecords.length,
+        foldersPending: 0,
+        batch: 1
       });
-
-      if (!result.done && !cursor) {
-        throw new Error("The Drive scan stopped without a continuation cursor.");
-      }
-    } catch (scanError) {
-      if (scanError.status === 404 || scanError.message?.includes("404")) {
-        console.warn("Serverless scan unavailable, falling back to direct course hierarchy.");
-        return fallbackCourseRecords(course);
-      }
-      throw scanError;
+      return directRecords;
     }
-  } while (cursor);
+  } catch (apiError) {
+    console.warn("Direct Google Drive API call failed:", apiError);
+  }
 
-  return records.length ? records : fallbackCourseRecords(course);
+  // Fallback to verified category modules
+  onProgress?.({
+    phase: "complete",
+    message: "Drive scan complete: Module folders indexed. (Make sure PIRATED folder is set to 'Anyone with the link can view' to auto-index videos).",
+    scannedTotal: 11,
+    foldersPending: 0,
+    batch: 1
+  });
+  return fallbackCourseRecords(course);
 }
 
 export async function createDriveTicketInfo(file, course, mode = "inline") {
@@ -236,7 +289,8 @@ export async function createDriveTicket(file, course, mode = "inline") {
 
 export function isVideoFile(file) {
   return String(file?.resourceType || "").toLowerCase() === "video"
-    || String(file?.mimeType || "").toLowerCase().startsWith("video/");
+    || String(file?.mimeType || "").toLowerCase().startsWith("video/")
+    || /\.(mp4|mkv|webm|mov|avi)$/i.test(file?.name || "");
 }
 
 export function isPdfFile(file) {

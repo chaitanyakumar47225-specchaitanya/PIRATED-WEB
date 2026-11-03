@@ -1,10 +1,9 @@
 {
   "name": "pirated-web",
   "version": "2.0.0",
-  "description": "PIRATED WEB learning portal and management backend",
   "type": "module",
   "scripts": {
-    "bootstrap-admin": "node scripts/bootstrap-admin.mjs"
+    "sync-drive": "node scripts/sync-drive.mjs"
   },
   "dependencies": {
     "firebase-admin": "^13.1.0"
