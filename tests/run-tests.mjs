@@ -157,3 +157,31 @@ await test("drive-stream: rejects POST (405), missing fileId (400), and bad sign
   delete process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
   delete process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY;
 });
+
+// 6. HTML <-> JS DOM ID integrity & cache-bust checks
+await test("dom: all getElementById calls across all 5 core pages match HTML IDs", () => {
+  const pairs = [
+    ["WEBSITE/subject.html", "WEBSITE/assets/js/pages/subject.js"],
+    ["WEBSITE/dashboard.html", "WEBSITE/assets/js/pages/dashboard.js"],
+    ["WEBSITE/classes.html", "WEBSITE/assets/js/pages/classes.js"],
+    ["WEBSITE/admin.html", "WEBSITE/assets/js/pages/admin.js"],
+    ["WEBSITE/index.html", "WEBSITE/assets/js/pages/login.js"]
+  ];
+  for (const [htmlRel, jsRel] of pairs) {
+    const html = fs.readFileSync(path.join(root, htmlRel), "utf-8");
+    const js = fs.readFileSync(path.join(root, jsRel), "utf-8");
+    const htmlIds = new Set([...html.matchAll(/id=["']([^"']+)["']/g)].map((m) => m[1]));
+    const jsIds = [...js.matchAll(/document\.getElementById\(["']([^"']+)["']\)/g)].map((m) => m[1]);
+    for (const id of jsIds) {
+      assert.ok(htmlIds.has(id), `Missing id="${id}" in ${htmlRel} (referenced by ${jsRel})`);
+    }
+  }
+});
+
+await test("sw: uses networkFirst for JS/CSS and cache-busted v8.2.0 assets", () => {
+  const sw = fs.readFileSync(path.join(root, "WEBSITE/sw.js"), "utf-8");
+  assert.ok(sw.includes("pirated-web-shell-v8.2.0"));
+  assert.ok(sw.includes('if (["style", "script"].includes(destination)) {\n    event.respondWith(networkFirstPage(event.request));'));
+  const subjHtml = fs.readFileSync(path.join(root, "WEBSITE/subject.html"), "utf-8");
+  assert.ok(subjHtml.includes("subject.js?v=8.2.0"));
+});

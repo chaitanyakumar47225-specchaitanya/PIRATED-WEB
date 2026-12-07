@@ -3,7 +3,7 @@
 // Import smart video cache service worker into unified worker
 importScripts("/video-cache-sw.js");
 
-const CACHE_VERSION = "pirated-web-shell-v8.1.0";
+const CACHE_VERSION = "pirated-web-shell-v8.2.0";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const PAGE_CACHE = `${CACHE_VERSION}-pages`;
 const OFFLINE_URL = "/offline.html";
@@ -95,7 +95,11 @@ self.addEventListener("fetch", (event) => {
   }
 
   const destination = event.request.destination;
-  if (["style", "script", "image", "font", "manifest"].includes(destination)) {
+  if (["style", "script"].includes(destination)) {
+    event.respondWith(networkFirstPage(event.request));
+    return;
+  }
+  if (["image", "font", "manifest"].includes(destination)) {
     event.respondWith(staleWhileRevalidate(event.request));
   }
 });
