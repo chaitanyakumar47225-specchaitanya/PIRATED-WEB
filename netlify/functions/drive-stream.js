@@ -1,6 +1,6 @@
 import crypto from "crypto";
 
-const MAX_CHUNK_BYTES = 3 * 1024 * 1024; // 3 MB raw -> ~4 MB base64 (safely under Netlify 6 MB limit)
+const MAX_CHUNK_BYTES = 4 * 1024 * 1024; // 3 MB raw -> ~4 MB base64 (safely under Netlify 6 MB limit)
 
 function getServiceAccount() {
   if (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL && process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY) {
@@ -91,7 +91,7 @@ export async function handler(event) {
     return { statusCode: 403, body: JSON.stringify({ error: "Invalid or expired stream ticket." }) };
   }
 
-  const rangeHeader = event.headers?.range || event.headers?.Range || "bytes=0-3145727";
+  const rangeHeader = event.headers?.range || event.headers?.Range || "bytes=0-4194303";
   const match = /^bytes=(\d+)-(\d*)$/i.exec(String(rangeHeader).trim());
   const start = match ? Number(match[1]) : 0;
   const requestedEnd = match && match[2] ? Number(match[2]) : start + MAX_CHUNK_BYTES - 1;

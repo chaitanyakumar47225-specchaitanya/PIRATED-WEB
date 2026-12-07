@@ -1,9 +1,9 @@
 export const VIDEO_CACHE_DB_NAME = "pirated-web-video-cache-v1";
 export const VIDEO_CACHE_DB_VERSION = 1;
-export const VIDEO_CACHE_PIECE_BYTES = 3 * 1024 * 1024;
+export const VIDEO_CACHE_PIECE_BYTES = 4 * 1024 * 1024;
 export const VIDEO_WIFI_WARNING_BYTES = 500 * 1024 * 1024;
 export const VIDEO_CACHE_STALE_MS = 24 * 60 * 60 * 1000;
-export const VIDEO_CACHE_SAFETY_BYTES = 24 * 1024 * 1024;
+export const VIDEO_CACHE_SAFETY_BYTES = 8 * 1024 * 1024;
 
 export function clampUnitFraction(value) {
   const parsed = Number(value);
@@ -22,17 +22,25 @@ export function createVideoCachePlan(size) {
   const total = Math.max(0, Math.floor(Number(size) || 0));
   if (!total) throw new Error("Video size is required for staged caching.");
 
-  const at20 = Math.max(1, byteBoundary(total, 0.20));
-  const at40 = Math.max(at20, byteBoundary(total, 0.40));
-  const at80 = Math.max(at40, byteBoundary(total, 0.80));
+  const MAX_START_BYTES = 10 * 1024 * 1024;  // Max 10 MB before playback starts
+  const MAX_STAGE_BYTES = 40 * 1024 * 1024;  // Max 40 MB per rolling cache window for huge videos
+
+  const rawAt20 = Math.max(1, byteBoundary(total, 0.20));
+  const rawAt40 = Math.max(rawAt20, byteBoundary(total, 0.40));
+  const rawAt80 = Math.max(rawAt40, byteBoundary(total, 0.80));
+
+  const startBytes = Math.min(rawAt20, MAX_START_BYTES);
+  const firstEnd = Math.min(rawAt40, MAX_STAGE_BYTES);
+  const nextEnd = Math.min(rawAt80, firstEnd + MAX_STAGE_BYTES);
+  const lastStart = Math.max(nextEnd, total - MAX_STAGE_BYTES);
 
   return Object.freeze({
     size: total,
-    startPlaybackAtBytes: at20,
-    first40: Object.freeze({ start: 0, end: at40 - 1 }),
-    next40: Object.freeze({ start: at40, end: at80 - 1 }),
-    last20: Object.freeze({ start: at80, end: total - 1 }),
-    nextVideo20: Object.freeze({ start: 0, end: at20 - 1 })
+    startPlaybackAtBytes: startBytes,
+    first40: Object.freeze({ start: 0, end: firstEnd - 1 }),
+    next40: Object.freeze({ start: firstEnd, end: Math.max(firstEnd, nextEnd - 1) }),
+    last20: Object.freeze({ start: lastStart, end: total - 1 }),
+    nextVideo20: Object.freeze({ start: 0, end: startBytes - 1 })
   });
 }
 

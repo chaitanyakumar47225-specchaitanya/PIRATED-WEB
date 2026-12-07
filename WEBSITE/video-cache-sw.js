@@ -1,6 +1,7 @@
 const DB_NAME = "pirated-web-video-cache-v1";
 const DB_VERSION = 1;
-const DEFAULT_PIECE_BYTES = 3 * 1024 * 1024;
+const DEFAULT_PIECE_BYTES = 4 * 1024 * 1024;
+const PREFETCH_CONCURRENCY = 3;
 const STALE_MS = 24 * 60 * 60 * 1000;
 const TICKET_REFRESH_MARGIN_MS = 30 * 1000;
 const VIRTUAL_PREFIX = "/__pw_video__/";
@@ -232,10 +233,11 @@ function parseContentRange(value) {
 }
 
 async function fetchDriveRange(session, start, end, { signal, preferredClientId = "", retry = true } = {}) {
+  const reqEnd = Math.min(end, start + DEFAULT_PIECE_BYTES - 1);
   let current = await ensureFreshSession(session, preferredClientId);
   const request = () => fetch(current.ticketUrl, {
     method: "GET",
-    headers: { Range: `bytes=${start}-${end}` },
+    headers: { Range: `bytes=${start}-${reqEnd}` },
     cache: "no-store",
     credentials: "same-origin",
     signal
@@ -245,7 +247,7 @@ async function fetchDriveRange(session, start, end, { signal, preferredClientId 
     current = await askClientForTicket(current, preferredClientId);
     response = await fetch(current.ticketUrl, {
       method: "GET",
-      headers: { Range: `bytes=${start}-${end}` },
+      headers: { Range: `bytes=${start}-${reqEnd}` },
       cache: "no-store",
       credentials: "same-origin",
       signal
@@ -253,78 +255,95 @@ async function fetchDriveRange(session, start, end, { signal, preferredClientId 
   }
   if (response.status !== 206) throw new Error(`Secure Drive range request failed (${response.status}).`);
   const contentRange = parseContentRange(response.headers.get("content-range"));
-  if (!contentRange || contentRange.start !== start || contentRange.end !== end) {
+  if (!contentRange || contentRange.start !== start || contentRange.end < start || contentRange.end > reqEnd) {
     throw new Error("Secure Drive returned an unexpected byte range.");
   }
   const data = await response.arrayBuffer();
-  if (data.byteLength !== end - start + 1) throw new Error("Secure Drive returned an incomplete byte range.");
+  const expectedLen = contentRange.end - contentRange.start + 1;
+  if (data.byteLength !== expectedLen) throw new Error("Secure Drive returned an incomplete byte range.");
   return { data, session: current };
 }
 
 async function prefetchRange(session, start, end, requestId, port, preferredClientId = "") {
   const controller = new AbortController();
   activePrefetches.set(requestId, controller);
-  const pieces = splitRange(start, end, session.pieceBytes);
+  const pieces = splitRange(start, end, Math.min(Number(session.pieceBytes) || DEFAULT_PIECE_BYTES, DEFAULT_PIECE_BYTES));
   const totalBytes = end - start + 1;
   let completedBytes = 0;
   let current = session;
-  try {
-    for (const target of pieces) {
-      if (controller.signal.aborted) throw new DOMException("Video caching cancelled.", "AbortError");
-      const existing = await getPiece(session.cacheKey, target.start);
-      const targetBytes = target.end - target.start + 1;
-      const existingBytes = existing && existing.end >= target.start
-        ? Math.min(targetBytes, existing.end - target.start + 1, Number(existing.data?.byteLength || 0))
-        : 0;
+  let nextIndex = 0;
 
-      if (existingBytes > 0) {
-        completedBytes += existingBytes;
-        port?.postMessage({
-          type: "progress",
-          requestId,
-          cacheKey: session.cacheKey,
-          completedBytes,
-          totalBytes,
-          start,
-          end,
-          percent: totalBytes ? completedBytes / totalBytes : 1
-        });
-      }
+  async function processPiece(target) {
+    if (controller.signal.aborted) throw new DOMException("Video caching cancelled.", "AbortError");
+    const existing = await getPiece(session.cacheKey, target.start);
+    const targetBytes = target.end - target.start + 1;
+    const existingBytes = existing && existing.end >= target.start
+      ? Math.min(targetBytes, existing.end - target.start + 1, Number(existing.data?.byteLength || 0))
+      : 0;
 
-      if (existingBytes < targetBytes) {
-        const missingStart = target.start + existingBytes;
-        const result = await fetchDriveRange(current, missingStart, target.end, {
-          signal: controller.signal,
-          preferredClientId
-        });
-        current = result.session;
-        let data = result.data;
-        if (existingBytes > 0) {
-          const combined = new Uint8Array(targetBytes);
-          combined.set(new Uint8Array(existing.data, 0, existingBytes), 0);
-          combined.set(new Uint8Array(result.data), existingBytes);
-          data = combined.buffer;
-        }
-        await putPiece({
-          cacheKey: session.cacheKey,
-          start: target.start,
-          end: target.end,
-          data,
-          createdAt: Date.now()
-        });
-        completedBytes += targetBytes - existingBytes;
-        port?.postMessage({
-          type: "progress",
-          requestId,
-          cacheKey: session.cacheKey,
-          completedBytes,
-          totalBytes,
-          start,
-          end,
-          percent: totalBytes ? completedBytes / totalBytes : 1
-        });
-      }
+    if (existingBytes > 0) {
+      completedBytes += existingBytes;
+      port?.postMessage({
+        type: "progress",
+        requestId,
+        cacheKey: session.cacheKey,
+        completedBytes,
+        totalBytes,
+        start,
+        end,
+        percent: totalBytes ? completedBytes / totalBytes : 1
+      });
     }
+
+    if (existingBytes < targetBytes) {
+      const missingStart = target.start + existingBytes;
+      const result = await fetchDriveRange(current, missingStart, target.end, {
+        signal: controller.signal,
+        preferredClientId
+      });
+      current = result.session;
+      let data = result.data;
+      if (existingBytes > 0) {
+        const combined = new Uint8Array(targetBytes);
+        combined.set(new Uint8Array(existing.data, 0, existingBytes), 0);
+        combined.set(new Uint8Array(result.data), existingBytes);
+        data = combined.buffer;
+      }
+      await putPiece({
+        cacheKey: session.cacheKey,
+        start: target.start,
+        end: target.end,
+        data,
+        createdAt: Date.now()
+      });
+      completedBytes += targetBytes - existingBytes;
+      port?.postMessage({
+        type: "progress",
+        requestId,
+        cacheKey: session.cacheKey,
+        completedBytes,
+        totalBytes,
+        start,
+        end,
+        percent: totalBytes ? completedBytes / totalBytes : 1
+      });
+    }
+  }
+
+  async function worker() {
+    while (nextIndex < pieces.length) {
+      if (controller.signal.aborted) throw new DOMException("Video caching cancelled.", "AbortError");
+      const target = pieces[nextIndex++];
+      await processPiece(target);
+    }
+  }
+
+  try {
+    const workerCount = Math.min(PREFETCH_CONCURRENCY, Math.max(1, pieces.length));
+    await Promise.all(Array.from({ length: workerCount }, () => worker())).catch((err) => {
+      controller.abort();
+      throw err;
+    });
     const updated = { ...current, updatedAt: Date.now() };
     await putSession(updated);
     port?.postMessage({ ok: true, requestId, completedBytes, totalBytes });

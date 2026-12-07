@@ -53,9 +53,6 @@ const videoWifiContinue = document.getElementById("videoWifiContinue");
 const videoWifiCancel = document.getElementById("videoWifiCancel");
 const viewerStatus = document.getElementById("viewerStatus");
 const viewerOpenLink = document.getElementById("viewerOpenLink");
-const playerModeSwitch = document.getElementById("playerModeSwitch");
-const modeSmartCacheBtn = document.getElementById("modeSmartCacheBtn");
-const modeAdaptiveBtn = document.getElementById("modeAdaptiveBtn");
 
 let viewerRequestId = 0;
 let allItems = [];
@@ -109,10 +106,7 @@ function setVideoCacheUi({ label, detail, progress = 0, percent = "", error = fa
   videoCachePercent.textContent = percent || `${Math.round(videoCacheProgress.value)}%`;
 }
 
-function setModeButtons(mode) {
-  modeSmartCacheBtn?.classList.toggle("active", mode === "smart");
-  modeAdaptiveBtn?.classList.toggle("active", mode === "adaptive");
-}
+
 
 function resolveWifiDecision(approved) {
   if (!pendingWifiDecision) return;
@@ -187,7 +181,6 @@ async function closeViewerMedia() {
   viewerVideo.removeAttribute("src");
   viewerVideo.load();
   videoPlayerShell.hidden = true;
-  playerModeSwitch.hidden = true;
   resetVideoControls();
   resetVideoCacheUi();
   viewerOpenLink.hidden = true;
@@ -205,17 +198,23 @@ async function closeViewer() {
   await closeViewerMedia();
 }
 
-async function switchToAdaptivePlayer(file, requestId, message = "Playing via Google Drive Adaptive Player.") {
+async function fallbackToProxyStream(file, requestId, message = "Smart cache paused — streaming 2 MB chunks directly.") {
   if (requestId !== viewerRequestId || !file) return;
   await releaseCurrentVideoState();
-  viewerVideo.pause();
-  viewerVideo.removeAttribute("src");
-  viewerVideo.load();
-  videoPlayerShell.hidden = true;
-  setModeButtons("adaptive");
-  viewerFrame.src = `https://drive.google.com/file/d/${encodeURIComponent(file.driveFileId)}/preview`;
-  iframeStage.hidden = false;
-  viewerStatus.textContent = message;
+  try {
+    const ticket = await createDriveTicketInfo(file, session.course, "inline");
+    if (requestId !== viewerRequestId) return;
+    videoPlayerShell.hidden = false;
+    viewerVideo.src = ticket.url;
+    viewerVideo.hidden = false;
+    videoQuickControls.hidden = false;
+    viewerStatus.textContent = message;
+    void viewerVideo.play().catch(() => {});
+  } catch (err) {
+    console.error(err);
+    viewerStatus.textContent = err.message || "Video stream unavailable.";
+    showToast(err.message || "Video stream unavailable.", "error");
+  }
 }
 
 async function beginSmartPlayback(state) {
@@ -389,7 +388,6 @@ async function prepareSmartVideo(file, requestId) {
   iframeStage.hidden = true;
   viewerFrame.src = "about:blank";
   videoPlayerShell.hidden = false;
-  setModeButtons("smart");
   resetVideoControls();
   resetVideoCacheUi();
   videoCacheStatus.hidden = false;
@@ -444,7 +442,7 @@ async function prepareSmartVideo(file, requestId) {
   } catch (error) {
     console.error(error);
     if (requestId !== viewerRequestId) return;
-    await switchToAdaptivePlayer(file, requestId, "Smart cache unavailable — switched to Adaptive Player.");
+    await fallbackToProxyStream(file, requestId, "Smart cache unavailable — switched to Adaptive Player.");
   }
 }
 
@@ -505,7 +503,6 @@ async function showViewer(file) {
 
   try {
     if (isVideoFile(file)) {
-      playerModeSwitch.hidden = false;
       await prepareSmartVideo(file, requestId);
       return;
     }
@@ -668,7 +665,7 @@ modeSmartCacheBtn?.addEventListener("click", () => {
 
 modeAdaptiveBtn?.addEventListener("click", () => {
   if (currentViewingFile && isVideoFile(currentViewingFile)) {
-    void switchToAdaptivePlayer(currentViewingFile, viewerRequestId);
+    void fallbackToProxyStream(currentViewingFile, viewerRequestId);
   }
 });
 
@@ -690,7 +687,7 @@ viewerVideo.addEventListener("ended", () => void handleVideoEnded());
 viewerVideo.addEventListener("error", () => {
   const state = activeVideoState;
   if (!state || viewerModal.hidden) return;
-  void switchToAdaptivePlayer(state.file, state.requestId, "Smart cache encountered an error — switched to Adaptive Player.");
+  void fallbackToProxyStream(state.file, state.requestId, "Smart cache encountered an error — switched to Adaptive Player.");
 });
 
 // Mobile Touch Gestures & Screen Lock
