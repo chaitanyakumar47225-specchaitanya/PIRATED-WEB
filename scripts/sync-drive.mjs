@@ -4,47 +4,51 @@ import fs from "fs";
 
 console.log("=== PIRATED WEB — Direct Drive & Firestore Synchronizer ===");
 
-// 1. Get credentials
-let creds = null;
-if (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL && process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY) {
-  creds = {
+// 1. Locate service account credentials
+let driveCreds = null;
+let firebaseCreds = null;
+
+const files = fs.readdirSync(".");
+for (const file of files) {
+  if (file.endsWith(".json") && file !== "package.json" && file !== "package-lock.json") {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, "utf-8"));
+      if (parsed.private_key && parsed.client_email) {
+        if (parsed.client_email.includes("firebase-adminsdk")) {
+          firebaseCreds = parsed;
+          console.log(`Detected Firebase Admin SDK key: ${file}`);
+        } else {
+          driveCreds = parsed;
+          console.log(`Detected Google Drive Reader key: ${file}`);
+        }
+      }
+    } catch {}
+  }
+}
+
+if (!driveCreds && process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL && process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY) {
+  driveCreds = {
     client_email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
     private_key: process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY.replace(/\\n/g, "\n"),
     project_id: process.env.GOOGLE_CLOUD_PROJECT_ID || "awesome-f9dcf"
   };
-} else if (fs.existsSync("service-account.json")) {
-  creds = JSON.parse(fs.readFileSync("service-account.json", "utf-8"));
-} else if (process.env.FIREBASE_SERVICE_ACCOUNT) {
-  creds = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
-} else {
-  // Auto-detect any downloaded service account JSON file
-  const files = fs.readdirSync(".");
-  for (const file of files) {
-    if (file.endsWith(".json") && file !== "package.json") {
-      try {
-        const parsed = JSON.parse(fs.readFileSync(file, "utf-8"));
-        if (parsed.private_key && parsed.client_email) {
-          creds = parsed;
-          console.log(`Auto-detected Google Service Account file: ${file}`);
-          break;
-        }
-      } catch {}
-    }
-  }
 }
 
-if (!creds) {
-  console.log("\n[SETUP REQUIRED] No service account key found.");
-  console.log("Please place your downloaded service account JSON file in this directory.");
+const activeFirebaseCreds = firebaseCreds || driveCreds;
+const activeDriveCreds = driveCreds || firebaseCreds;
+
+if (!activeFirebaseCreds || !activeDriveCreds) {
+  console.log("\n[SETUP REQUIRED] No service account JSON key found in this directory.");
+  console.log("Place your downloaded Google Cloud / Firebase service account JSON file here and re-run.");
   process.exit(1);
 }
 
-console.log(`Using Service Account: ${creds.client_email}`);
+console.log(`Using Drive Service Account: ${activeDriveCreds.client_email}`);
 
 // 2. Initialize Firebase Admin
 admin.initializeApp({
-  credential: admin.credential.cert(creds),
-  projectId: creds.project_id || "awesome-f9dcf"
+  credential: admin.credential.cert(activeFirebaseCreds),
+  projectId: activeFirebaseCreds.project_id || "awesome-f9dcf"
 });
 const db = admin.firestore();
 
@@ -67,7 +71,7 @@ function createGoogleJwt(clientEmail, privateKey) {
 }
 
 async function getAccessToken() {
-  const jwt = createGoogleJwt(creds.client_email, creds.private_key);
+  const jwt = createGoogleJwt(activeDriveCreds.client_email, activeDriveCreds.private_key);
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -84,73 +88,72 @@ async function getAccessToken() {
 const accessToken = await getAccessToken();
 console.log("✓ Authenticated with Google Drive API");
 
-// 4. Discover accessible folders
-async function listAccessibleFiles() {
-  const url = `https://www.googleapis.com/drive/v3/files?q=trashed=false&fields=files(id,name,mimeType,parents,size,modifiedTime,createdTime)&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true`;
-  const res = await fetch(url, { headers: { authorization: `Bearer ${accessToken}` } });
+async function driveQuery(q, pageToken = "") {
+  const params = new URLSearchParams({
+    q,
+    fields: "nextPageToken,files(id,name,mimeType,parents,size,modifiedTime,createdTime)",
+    pageSize: "1000",
+    supportsAllDrives: "true",
+    includeItemsFromAllDrives: "true"
+  });
+  if (pageToken) params.set("pageToken", pageToken);
+
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`, {
+    headers: { authorization: `Bearer ${accessToken}` }
+  });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error?.message || "Failed to query Google Drive");
-  return data.files || [];
+  if (!res.ok) throw new Error(data.error?.message || `Drive API error (${res.status})`);
+  return data;
 }
 
 async function listFolderChildren(folderId) {
-  const query = `'${folderId}' in parents and trashed = false`;
-  const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&fields=files(id,name,mimeType,size,modifiedTime,createdTime)&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true`;
-  const res = await fetch(url, { headers: { authorization: `Bearer ${accessToken}` } });
-  const data = await res.json();
-  if (!res.ok) {
-    console.warn(`[Warning] Could not list folder ${folderId}: ${data.error?.message || "Unknown error"}`);
-    return [];
-  }
-  return data.files || [];
+  const all = [];
+  let pageToken = "";
+  const q = `'${folderId}' in parents and trashed = false`;
+  do {
+    const data = await driveQuery(q, pageToken);
+    if (Array.isArray(data.files)) all.push(...data.files);
+    pageToken = data.nextPageToken || "";
+  } while (pageToken);
+  return all;
 }
 
-console.log("\nInspecting folders accessible to this service account...");
-const accessibleItems = await listAccessibleFiles();
+console.log("\nDiscovering shared folders...");
+const folderData = await driveQuery("mimeType = 'application/vnd.google-apps.folder' and trashed = false");
+const accessibleFolders = folderData.files || [];
 
-if (!accessibleItems.length) {
-  console.log("\n❌ [ACTION REQUIRED] No folders or files are currently shared with this service account!");
-  console.log(`Google Service Account Email: ${creds.client_email}`);
-  console.log("\nPlease follow these 3 steps in Google Drive:");
-  console.log("1. Go to Google Drive in your browser.");
-  console.log("2. Right-click your 'PIRATED' folder (or 'CLASS 11' folder).");
-  console.log("3. Click 'Share', paste the email above, select 'Viewer', and click 'Share'.");
-  console.log("Once shared, run this script again: node scripts/sync-drive.mjs");
+if (!accessibleFolders.length) {
+  console.log(`\n❌ No folders are shared with ${activeDriveCreds.client_email}!`);
+  console.log("Share your 'PIRATED' folder with that email (Viewer) in Google Drive and re-run.");
   process.exit(1);
 }
 
-console.log(`✓ Found ${accessibleItems.length} accessible items directly shared with the service account:`);
-accessibleItems.forEach(item => {
-  const type = item.mimeType === "application/vnd.google-apps.folder" ? "DIR" : "FILE";
-  console.log(`  [${type}] ${item.name} (ID: ${item.id})`);
-});
-
-// Identify root and course folders
-let piratedFolder = accessibleItems.find(i => i.mimeType === "application/vnd.google-apps.folder" && i.name.toUpperCase() === "PIRATED");
-let class11Folder = accessibleItems.find(i => i.mimeType === "application/vnd.google-apps.folder" && i.name.toUpperCase().includes("CLASS 11"));
-let class12Folder = accessibleItems.find(i => i.mimeType === "application/vnd.google-apps.folder" && i.name.toUpperCase().includes("CLASS 12"));
+let piratedFolder = accessibleFolders.find((i) => i.name.toUpperCase() === "PIRATED");
+let class11Folder = accessibleFolders.find((i) => i.name.toUpperCase().includes("CLASS 11"));
+let class12Folder = accessibleFolders.find((i) => i.name.toUpperCase().includes("CLASS 12"));
 
 if (piratedFolder && (!class11Folder || !class12Folder)) {
-  console.log(`\nScanning inside master folder: ${piratedFolder.name} (ID: ${piratedFolder.id})...`);
   const children = await listFolderChildren(piratedFolder.id);
-  children.forEach(c => {
+  for (const c of children) {
     if (c.mimeType === "application/vnd.google-apps.folder") {
       if (c.name.toUpperCase().includes("CLASS 11")) class11Folder = c;
       if (c.name.toUpperCase().includes("CLASS 12")) class12Folder = c;
     }
-  });
+  }
 }
 
 const allRecords = [];
 
-async function crawlRecursive(folderId, folderName, course, path, maxDepth = 4) {
+async function crawlRecursive(folderId, course, path, maxDepth = 8) {
   if (maxDepth <= 0) return;
-  console.log(`  ↳ Scanning folder: ${path.join(" / ")}`);
+  console.log(`  ↳ Scanning: ${path.join(" / ")}`);
   const items = await listFolderChildren(folderId);
   for (const item of items) {
     const isFolder = item.mimeType === "application/vnd.google-apps.folder";
-    const isVideo = String(item.mimeType || "").toLowerCase().startsWith("video/") || /\\.(mp4|mkv|webm|mov|avi)$/i.test(item.name);
-    const isPdf = String(item.mimeType || "").toLowerCase() === "application/pdf" || /\\.pdf$/i.test(item.name);
+    const isVideo = String(item.mimeType || "").toLowerCase().startsWith("video/")
+      || /\.(mp4|mkv|webm|mov|avi)$/i.test(item.name);
+    const isPdf = String(item.mimeType || "").toLowerCase() === "application/pdf"
+      || /\.pdf$/i.test(item.name);
 
     allRecords.push({
       driveFileId: item.id,
@@ -167,54 +170,51 @@ async function crawlRecursive(folderId, folderName, course, path, maxDepth = 4) 
     });
 
     if (isFolder) {
-      await crawlRecursive(item.id, item.name, course, [...path, item.name], maxDepth - 1);
+      await crawlRecursive(item.id, course, [...path, item.name], maxDepth - 1);
     }
   }
 }
 
-// 5. Crawl Class 11
 if (class11Folder) {
-  console.log(`\n=== Found Class 11 folder: ${class11Folder.name} (Real ID: ${class11Folder.id}) ===`);
+  console.log(`\n=== Crawling ${class11Folder.name} (${class11Folder.id}) ===`);
   allRecords.push({
     driveFileId: class11Folder.id,
     name: class11Folder.name,
     itemType: "course-root",
     course: "11_pcm",
-    parentFolderId: piratedFolder?.id || "root",
+    parentFolderId: piratedFolder?.id || "1EATjsGNTuP-ju-pmq6Z_O0dQTLZ0zhOu",
     path: ["PIRATED", class11Folder.name]
   });
-  await crawlRecursive(class11Folder.id, class11Folder.name, "11_pcm", [class11Folder.name]);
-} else {
-  console.log("\n[!] Note: Class 11 folder not found in root. Make sure CLASS 11 is shared.");
+  await crawlRecursive(class11Folder.id, "11_pcm", [class11Folder.name]);
 }
 
-// 6. Crawl Class 12
 if (class12Folder) {
-  console.log(`\n=== Found Class 12 folder: ${class12Folder.name} (Real ID: ${class12Folder.id}) ===`);
+  console.log(`\n=== Crawling ${class12Folder.name} (${class12Folder.id}) ===`);
   allRecords.push({
     driveFileId: class12Folder.id,
     name: class12Folder.name,
     itemType: "course-root",
     course: "12_pcm",
-    parentFolderId: piratedFolder?.id || "root",
+    parentFolderId: piratedFolder?.id || "1EATjsGNTuP-ju-pmq6Z_O0dQTLZ0zhOu",
     path: ["PIRATED", class12Folder.name]
   });
-  await crawlRecursive(class12Folder.id, class12Folder.name, "12_pcm", [class12Folder.name]);
+  await crawlRecursive(class12Folder.id, "12_pcm", [class12Folder.name]);
 }
 
 if (!allRecords.length) {
-  console.log("\n[!] No course items found to index. Check folder sharing permissions.");
+  console.log("\n[!] No course items found. Check Google Drive sharing permissions.");
   process.exit(1);
 }
 
-const fileCount = allRecords.filter(r => r.itemType === "file").length;
-const folderCount = allRecords.filter(r => r.itemType === "folder" || r.itemType === "course-root").length;
+const fileCount = allRecords.filter((r) => r.itemType === "file").length;
+const totalBytes = allRecords.reduce((sum, r) => sum + (r.size || 0), 0);
+const totalGb = (totalBytes / (1024 ** 3)).toFixed(2);
+console.log(`\n✓ Crawled ${allRecords.length} items (${fileCount} files, ${totalGb} GB total).`);
 
-console.log(`\n✓ Total Crawled: ${allRecords.length} items (${fileCount} video/PDF files, ${folderCount} folders).`);
-console.log("Writing directly to Firestore 'courseContent' database...");
-
-// 7. Write to Firestore
+// 4. Write new records first, then remove stale/empty fallback docs
 const now = admin.firestore.FieldValue.serverTimestamp();
+const nextIds = new Set(allRecords.map((r) => `${r.course}_${r.driveFileId}`));
+
 for (let i = 0; i < allRecords.length; i += 450) {
   const batch = db.batch();
   const chunk = allRecords.slice(i, i + 450);
@@ -223,8 +223,16 @@ for (let i = 0; i < allRecords.length; i += 450) {
     batch.set(docRef, { ...rec, indexedAt: now });
   });
   await batch.commit();
-  console.log(`  Saved batch ${Math.floor(i / 450) + 1} (${chunk.length} items)...`);
+  console.log(`  Saved batch ${Math.floor(i / 450) + 1} (${chunk.length} items)`);
 }
 
-console.log("\n🎉 SUCCESS! All videos and files are now synchronized into Firestore!");
-console.log("You can now refresh your website: https://pirated.silent-key.in/classes.html");
+// Clean up stale/old empty folder records
+const existingSnap = await db.collection("courseContent").get();
+const staleDocs = existingSnap.docs.filter((d) => !nextIds.has(d.id));
+for (let i = 0; i < staleDocs.length; i += 450) {
+  const batch = db.batch();
+  staleDocs.slice(i, i + 450).forEach((d) => batch.delete(d.ref));
+  await batch.commit();
+}
+console.log(`  Cleaned up ${staleDocs.length} obsolete/empty records.`);
+console.log("\n🎉 SUCCESS! All folders and files are now live in Firestore.");
