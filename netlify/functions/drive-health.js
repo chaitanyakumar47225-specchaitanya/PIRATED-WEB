@@ -7,7 +7,7 @@ function getServiceAccount() {
   }
   const raw = process.env.GOOGLE_SERVICE_ACCOUNT_KEY || process.env.FIREBASE_SERVICE_ACCOUNT;
   if (raw) {
-    try { return JSON.parse(raw); } catch (e) {}
+    try { return JSON.parse(raw); } catch {}
   }
   return null;
 }
@@ -24,7 +24,7 @@ export async function handler(event) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         ok: false,
-        error: "Google Service Account is not configured. Please check GOOGLE_SERVICE_ACCOUNT_EMAIL and GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY in environment variables."
+        error: "Google Service Account is not configured. Please check GOOGLE_SERVICE_ACCOUNT_EMAIL and GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY in Netlify environment variables."
       })
     };
   }
@@ -37,8 +37,8 @@ export async function handler(event) {
       status: "connected",
       serviceAccount: creds.client_email,
       projectId: creds.project_id || "awesome-f9dcf",
-      rootFolderId: process.env.DRIVE_ROOT_FOLDER_ID || "1FATjsGNTuP-ju-pmq67_o0dQTL70zhOu",
-      class11FolderId: process.env.DRIVE_CLASS_11_FOLDER_ID || "146Q9WQnlbVNlkG1yK37tG7dheABsqrvv",
+      rootFolderId: process.env.DRIVE_ROOT_FOLDER_ID || "1EATjsGNTuP-ju-pmq6Z_O0dQTLZ0zhOu",
+      class11FolderId: process.env.DRIVE_CLASS_11_FOLDER_ID || "146Q9WQnlbVNlkG1yK37tGZdheABsgrvv",
       class12FolderId: process.env.DRIVE_CLASS_12_FOLDER_ID || "1rRRR2alWfHn3jiSHDGhc1IlC1XB4Gtlx"
     })
   };

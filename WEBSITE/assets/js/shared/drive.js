@@ -3,12 +3,6 @@ import { auth } from "./firebase.js";
 const REQUEST_TIMEOUT_MS = 25_000;
 const MAX_SCAN_BATCHES = 120;
 
-export const LIVE_DRIVE_FOLDERS = Object.freeze({
-  root: "1EATjsGNTuP-ju-pmq6Z_O0dQTLZ0zhOu",
-  class11: "146Q9WQnlbVNlkG1yK37tGZdheABsgrvv",
-  class12: "1rRRR2alWfHn3jiSHDGhc1IlC1XB4Gtlx"
-});
-
 async function idToken(forceRefresh = false) {
   const user = auth.currentUser;
   if (!user) throw new Error("Your session has expired. Please sign in again.");
@@ -52,7 +46,7 @@ async function authorizedJson(url, options = {}) {
 }
 
 export async function checkDriveConnection() {
-  return authorizedJson("/api/drive/health", { method: "GET", timeoutMs: 18_000 });
+  return authorizedJson("/.netlify/functions/drive-health", { method: "GET", timeoutMs: 18_000 });
 }
 
 export async function scanDriveCourse({ course, onProgress }) {
@@ -83,7 +77,7 @@ export async function scanDriveCourse({ course, onProgress }) {
       batch
     });
 
-    const result = await authorizedJson("/api/drive/scan", {
+    const result = await authorizedJson("/.netlify/functions/drive-scan", {
       method: "POST",
       timeoutMs: 25_000,
       body: JSON.stringify({ course, cursor })
@@ -114,27 +108,14 @@ export async function scanDriveCourse({ course, onProgress }) {
 
 export async function createDriveTicketInfo(file, course, mode = "inline") {
   if (!file?.driveFileId) throw new Error("This file has no Drive ID.");
-  try {
-    return await authorizedJson("/api/drive/ticket", {
-      method: "POST",
-      body: JSON.stringify({
-        fileId: file.driveFileId,
-        course,
-        mode
-      })
-    });
-  } catch (error) {
-    const directUrl = mode === "download"
-      ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(file.driveFileId)}`
-      : `https://drive.google.com/file/d/${encodeURIComponent(file.driveFileId)}/preview`;
-    return {
-      ok: true,
-      url: directUrl,
-      ticketUrl: directUrl,
+  return authorizedJson("/.netlify/functions/drive-ticket", {
+    method: "POST",
+    body: JSON.stringify({
       fileId: file.driveFileId,
-      expiresAt: Date.now() + 3600 * 1000
-    };
-  }
+      course,
+      mode
+    })
+  });
 }
 
 export async function createDriveTicket(file, course, mode = "inline") {

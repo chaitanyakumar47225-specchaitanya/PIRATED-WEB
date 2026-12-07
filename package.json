@@ -2,9 +2,6 @@
   "name": "pirated-web",
   "version": "2.0.0",
   "type": "module",
-  "scripts": {
-    "sync-drive": "node scripts/sync-drive.mjs"
-  },
   "dependencies": {
     "firebase-admin": "^13.1.0"
   }
