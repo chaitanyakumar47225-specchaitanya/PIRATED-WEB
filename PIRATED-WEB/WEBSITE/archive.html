@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Recently updated PIRATED WEB course files">
+  <meta name="theme-color" content="#07111f">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <title>Archive | PIRATED WEB</title>
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <script type="module" src="/assets/js/pages/archive.js" defer></script>
+</head>
+<body>
+<div class="site-shell">
+
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="topbar-actions">
+    <button class="back-button" type="button" data-back="/dashboard.html" aria-label="Go back">←</button>
+    <a class="brand" href="/dashboard.html" aria-label="PIRATED WEB dashboard">
+      <span class="brand-mark" aria-hidden="true">PW</span>
+      <span class="brand-copy"><small>Student learning portal</small><strong>PIRATED WEB</strong></span>
+    </a>
+  </div>
+  <div class="topbar-actions">
+    <a class="icon-button notification-button" href="/notifications.html" aria-label="Open notifications">✦<span class="notification-badge" data-notification-count hidden>0</span></a>
+    <a class="icon-button" href="/account.html" aria-label="Open account"><span class="avatar" data-user-initial>U</span></a>
+    <button class="button button-secondary button-small" type="button" data-logout>Log out</button>
+  </div>
+</header>
+
+<main id="main" class="page">
+
+<section class="page-heading"><p class="eyebrow">Drive data</p><h1>Archive</h1><p>Browse course files by their most recent update date. Content is limited to the course selected for your account.</p></section>
+<section class="card"><div class="form-grid"><div class="field"><label for="archiveSearch">Search</label><input class="input" id="archiveSearch" type="search" placeholder="File or folder name"></div><div class="field"><label for="archiveResource">Resource type</label><select class="select" id="archiveResource"><option value="">All resources</option><option value="video">Videos</option><option value="pdf">PDF files</option><option value="dpp">DPP</option><option value="module">Modules</option><option value="summary">Summary sheets</option><option value="test">Tests</option><option value="other">Other</option></select></div></div></section>
+<section class="section"><div id="archiveList" class="list"><div class="skeleton"></div></div></section>
+
+<footer class="footer"><span><span data-current-year></span> © PIRATED WEB</span><span>Secure learning portal</span></footer>
+</main>
+</div>
+<div id="toastRegion" class="toast-region" aria-live="polite"></div>
+</body>
+</html>

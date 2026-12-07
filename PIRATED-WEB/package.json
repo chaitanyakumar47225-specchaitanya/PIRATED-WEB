@@ -1,0 +1,8 @@
+{
+  "name": "pirated-web",
+  "version": "2.0.0",
+  "type": "module",
+  "dependencies": {
+    "firebase-admin": "^13.1.0"
+  }
+}

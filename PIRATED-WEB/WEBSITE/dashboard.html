@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="PIRATED WEB learning dashboard">
+  <meta name="theme-color" content="#07111f">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <title>Dashboard | PIRATED WEB</title>
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <script type="module" src="/assets/js/pages/dashboard.js" defer></script>
+</head>
+<body>
+<div class="site-shell">
+
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="topbar-actions">
+    
+    <a class="brand" href="/dashboard.html" aria-label="PIRATED WEB dashboard">
+      <span class="brand-mark" aria-hidden="true">PW</span>
+      <span class="brand-copy"><small>Student learning portal</small><strong>PIRATED WEB</strong></span>
+    </a>
+  </div>
+  <div class="topbar-actions">
+    <a class="icon-button notification-button" href="/notifications.html" aria-label="Open notifications">✦<span class="notification-badge" data-notification-count hidden>0</span></a>
+    <a class="icon-button" href="/account.html" aria-label="Open account"><span class="avatar" data-user-initial>U</span></a>
+    <button class="button button-secondary button-small" type="button" data-logout>Log out</button>
+  </div>
+</header>
+
+<main id="main" class="page">
+
+<section class="hero">
+  <div class="hero-row">
+    <div><p class="eyebrow">Learning dashboard</p><h1>Welcome, <span data-user-name>User</span>!</h1><p>Continue learning, review tests, read notifications, and manage your account from one place.</p></div>
+    <div class="hero-actions admin-hero-actions" data-admin-only hidden>
+      <div class="course-switcher" aria-label="Select the course to view">
+        <span class="label">Viewing course</span>
+        <div class="segmented-control" role="group" aria-label="Viewing course">
+          <button class="segment-button" type="button" data-admin-course="11_pcm" aria-pressed="false">Class 11</button>
+          <button class="segment-button" type="button" data-admin-course="12_pcm" aria-pressed="false">Class 12</button>
+        </div>
+      </div>
+      <a class="button button-secondary" href="/admin.html">Admin panel</a>
+    </div>
+  </div>
+</section>
+<section class="section grid grid-2">
+  <article class="card"><p class="label">Current course</p><h2 data-user-course>Course</h2><p id="courseDescription">Physics, Chemistry, Mathematics and English resources.</p><div class="pill"><span data-user-login></span> · <span data-user-role></span></div></article>
+  <article class="card"><p class="label">Account validity</p><div class="stat"><strong id="validityValue">∞</strong><span id="validityText">Unlimited access</span></div></article>
+</section>
+
+<section class="section" id="continueWatchingSection" hidden>
+  <div class="section-header">
+    <div><p class="eyebrow">Jump back in</p><h2>Continue watching</h2></div>
+  </div>
+  <div class="card continue-card" id="continueCard" style="display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; border-color: rgba(56, 189, 248, 0.4); background: linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(7, 17, 31, 0.95));">
+    <div style="flex: 1; min-width: 240px;">
+      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px;">
+        <span class="badge badge-success" id="continueBadge">Lecture In Progress</span>
+        <span class="field-help" id="continueSubject" style="color: #38bdf8; font-weight: 600;">PHYSICS</span>
+      </div>
+      <strong id="continueTitle" style="font-size: 1.15rem; color: #f8fafc; display: block; margin-bottom: 10px;">Lecture title</strong>
+      <div style="background: rgba(255,255,255,0.1); height: 6px; border-radius: 3px; overflow: hidden; margin-bottom: 6px; max-width: 480px;">
+        <div id="continueProgressBar" style="background: #38bdf8; height: 100%; width: 0%; transition: width 0.3s ease;"></div>
+      </div>
+      <small style="color: #94a3b8;" id="continueTimeText">0:00 / 0:00</small>
+    </div>
+    <div>
+      <a class="button button-small" id="continueResumeButton" href="/classes.html" style="font-size: 1rem; padding: 10px 20px;">▶ Resume Lecture</a>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-header"><div><p class="eyebrow">Quick access</p><h2>Open a section</h2></div></div>
+  <div class="grid grid-3">
+    <a class="action-card" href="/classes.html"><span class="action-symbol">C</span><span class="action-copy"><strong>Classes</strong><small>Browse the exact folder structure assigned from Google Drive.</small></span><span class="action-arrow">→</span></a>
+    <a class="action-card" href="/tests.html"><span class="action-symbol">T</span><span class="action-copy"><strong>Tests</strong><small>Live tests, past tests and published analysis.</small></span><span class="action-arrow">→</span></a>
+    <a class="action-card" href="/refer.html"><span class="action-symbol">R</span><span class="action-copy"><strong>Refer</strong><small>Submit a valid, one-time student referral.</small></span><span class="action-arrow">→</span></a>
+    <a class="action-card" href="/account.html"><span class="action-symbol">A</span><span class="action-copy"><strong>Account</strong><small>Name, password and referral information.</small></span><span class="action-arrow">→</span></a>
+    <a class="action-card" href="/notifications.html"><span class="action-symbol">N</span><span class="action-copy"><strong>Notifications</strong><small>Messages published by the administrator.</small></span><span class="action-arrow">→</span></a>
+    <a class="action-card" href="/archive.html"><span class="action-symbol">D</span><span class="action-copy"><strong>Archive</strong><small>Recently indexed Drive files arranged by date.</small></span><span class="action-arrow">→</span></a>
+  </div>
+</section>
+<section class="section">
+  <div class="section-header"><div><p class="eyebrow">Announcements</p><h2>Latest messages</h2></div></div>
+  <div id="announcementList" class="list"><div class="skeleton"></div></div>
+</section>
+<section class="section grid grid-3">
+  <article class="card"><p class="eyebrow">Support</p><h2>Need assistance?</h2><p><a id="supportEmail" href="#">Support email loading…</a></p><span class="field-help" id="supportAvailability"></span></article>
+  <article class="card"><p class="eyebrow">Feature information</p><h2>Latest update</h2><p id="featureInfo">Loading…</p></article>
+  <article class="card"><p class="eyebrow">Timetable</p><h2>Schedule</h2><p id="timetableInfo">Loading…</p></article>
+</section>
+
+<footer class="footer"><span><span data-current-year></span> © PIRATED WEB</span><span>Secure learning portal</span></footer>
+</main>
+</div>
+<div id="toastRegion" class="toast-region" aria-live="polite"></div>
+</body>
+</html>

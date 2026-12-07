@@ -1,0 +1,5 @@
+/api/admin/users  /.netlify/functions/admin-users  200
+/api/drive/health /.netlify/functions/drive-health 200
+/api/drive/scan   /.netlify/functions/drive-scan   200
+/api/drive/ticket /.netlify/functions/drive-ticket 200
+/favicon.ico      /favicon.svg                     301
