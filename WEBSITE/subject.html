@@ -3,15 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Browse the exact Google Drive folder structure for your PIRATED WEB course">
+  <meta name="description" content="Subject resources in PIRATED WEB">
   <meta name="theme-color" content="#07111f">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <title>Course folder | PIRATED WEB</title>
+  <title>Folder | PIRATED WEB</title>
   <link rel="stylesheet" href="/assets/css/app.css">
   <script type="module" src="/assets/js/pages/subject.js" defer></script>
 </head>
 <body>
 <div class="site-shell">
+
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="topbar">
   <div class="topbar-actions">
@@ -32,17 +33,31 @@
   <section class="page-heading">
     <p class="eyebrow" id="folderCourse">Course</p>
     <h1 id="folderTitle">Course folder</h1>
-    <p>This page mirrors Google Drive exactly. Folder and file names are never renamed or reorganised.</p>
+    <p>Browse course lectures, notes, and practice sheets mirrored directly from Google Drive.</p>
   </section>
   <section id="folderContents" class="exact-drive-grid" aria-live="polite"><div class="skeleton"></div><div class="skeleton"></div></section>
 
   <div id="viewerModal" class="modal" hidden>
     <section class="modal-card modal-card-large" role="dialog" aria-modal="true" aria-labelledby="viewerTitle">
       <div class="modal-header">
-        <div><h2 id="viewerTitle">Preview</h2><p id="viewerStatus" class="field-help" aria-live="polite"></p></div>
-        <div class="topbar-actions"><a id="viewerOpenLink" class="button button-secondary button-small" hidden>Download PDF</a><button class="close-button" id="closeViewerModal" type="button" aria-label="Close">×</button></div>
+        <div>
+          <h2 id="viewerTitle">Preview</h2>
+          <p id="viewerStatus" class="field-help" aria-live="polite"></p>
+        </div>
+        <div class="topbar-actions">
+          <div id="playerModeSwitch" class="segmented-control" role="group" aria-label="Player mode" hidden>
+            <button id="modeDirectBtn" class="segment-button active" type="button">Direct Stream</button>
+            <button id="modeAdaptiveBtn" class="segment-button" type="button">Adaptive Player</button>
+          </div>
+          <a id="viewerOpenLink" class="button button-secondary button-small" hidden>Download PDF</a>
+          <button class="close-button" id="closeViewerModal" type="button" aria-label="Close">×</button>
+        </div>
       </div>
-      <iframe id="viewerFrame" class="viewer-frame" title="Secure file preview" loading="lazy" referrerpolicy="no-referrer" hidden></iframe>
+
+      <div id="iframeStage" class="iframe-stage" hidden>
+        <iframe id="viewerFrame" class="viewer-frame" title="Secure file preview" loading="lazy" referrerpolicy="no-referrer" allow="autoplay; fullscreen" allowfullscreen></iframe>
+      </div>
+
       <div id="videoPlayerShell" class="video-player-shell" hidden>
         <section id="videoWifiPrompt" class="video-cache-card video-wifi-prompt" aria-labelledby="videoWifiTitle" hidden>
           <div class="video-cache-heading">
@@ -54,43 +69,51 @@
             <button id="videoWifiCancel" class="button button-secondary button-small" type="button">Cancel</button>
           </div>
         </section>
+
         <section id="videoCacheStatus" class="video-cache-card" aria-live="polite" hidden>
           <div class="video-cache-heading">
-            <div><strong id="videoCacheLabel">Preparing smart cache…</strong><small id="videoCacheDetail">Checking browser storage.</small></div>
-            <output id="videoCachePercent">0%</output>
+            <div><strong id="videoCacheLabel">Ready to stream</strong><small id="videoCacheDetail">Streaming directly from Google Drive.</small></div>
+            <output id="videoCachePercent">Live</output>
           </div>
-          <progress id="videoCacheProgress" class="video-cache-progress" max="100" value="0">0%</progress>
+          <progress id="videoCacheProgress" class="video-cache-progress" max="100" value="100">100%</progress>
         </section>
-        <div class="video-container" id="videoContainer" style="position: relative; overflow: hidden; background: #000; border-radius: 8px;">
-          <video id="viewerVideo" class="viewer-video" controls controlslist="nodownload noplaybackrate" disablepictureinpicture preload="metadata" hidden style="width: 100%; display: block;"></video>
+
+        <div class="video-container" id="videoContainer">
+          <video id="viewerVideo" class="viewer-video" controls controlslist="nodownload" playsinline preload="metadata" hidden></video>
           <div id="seekOverlayLeft" class="seek-overlay seek-overlay-left" hidden><div class="seek-badge">⏪ -10s</div></div>
           <div id="seekOverlayRight" class="seek-overlay seek-overlay-right" hidden><div class="seek-badge">+10s ⏩</div></div>
-          <div id="playerLockOverlay" class="player-lock-overlay" hidden><div class="lock-shield">🔒 Screen Locked (Click button to unlock)</div></div>
+          <div id="playerLockOverlay" class="player-lock-overlay" hidden><div class="lock-shield">🔒 Screen Locked — Tap to unlock</div></div>
         </div>
+
         <div id="videoQuickControls" class="video-quick-controls" aria-label="Video playback controls" hidden>
-          <button id="videoBack10" class="button button-secondary button-small" type="button" aria-label="Go back 10 seconds" aria-keyshortcuts="ArrowLeft">← 10s</button>
-          <button id="videoForward10" class="button button-secondary button-small" type="button" aria-label="Go forward 10 seconds" aria-keyshortcuts="ArrowRight">10s →</button>
-          <button id="videoLockBtn" class="button button-secondary button-small" type="button" title="Lock screen touches">🔓 Lock</button>
-          <label class="video-speed-control" for="videoSpeed">
-            <span>Speed</span>
-            <select id="videoSpeed" class="select select-compact" aria-label="Playback speed">
-              <option value="0.5">0.5×</option>
-              <option value="0.75">0.75×</option>
-              <option value="1" selected>1×</option>
-              <option value="1.25">1.25×</option>
-              <option value="1.5">1.5×</option>
-              <option value="2">2.0×</option>
-            </select>
-          </label>
-          <output id="videoTime" class="video-time" for="viewerVideo">0:00 / 0:00</output>
-        </div>
-        <section id="companionMaterials" class="companion-materials mt-24" hidden>
-          <div class="section-header">
-            <div><p class="eyebrow">Classroom material</p><h3>Chapter Notes &amp; Practice Sheets (DPP)</h3></div>
+          <div class="video-controls-left">
+            <button id="videoBack10" class="button button-secondary button-small" type="button" aria-label="Go back 10 seconds" aria-keyshortcuts="ArrowLeft">← 10s</button>
+            <button id="videoForward10" class="button button-secondary button-small" type="button" aria-label="Go forward 10 seconds" aria-keyshortcuts="ArrowRight">10s →</button>
+            <button id="videoLockBtn" class="button button-secondary button-small" type="button" title="Lock screen touches">🔓 Lock</button>
           </div>
-          <div id="companionList" class="list"></div>
-        </section>
+          <div class="video-controls-right">
+            <label class="video-speed-control" for="videoSpeed">
+              <span>Speed</span>
+              <select id="videoSpeed" class="select select-compact" aria-label="Playback speed">
+                <option value="0.5">0.5×</option>
+                <option value="0.75">0.75×</option>
+                <option value="1" selected>1×</option>
+                <option value="1.25">1.25×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2×</option>
+              </select>
+            </label>
+            <output id="videoTime" class="video-time" for="viewerVideo">0:00 / 0:00</output>
+          </div>
+        </div>
       </div>
+
+      <section id="companionMaterials" class="companion-materials mt-24" hidden>
+        <div class="section-header">
+          <div><p class="eyebrow">Classroom material</p><h3>Chapter Notes &amp; Practice Sheets (DPP)</h3></div>
+        </div>
+        <div id="companionList" class="list"></div>
+      </section>
     </section>
   </div>
 

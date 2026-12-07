@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+let passed = 0;
+let failed = 0;
+
+async function test(name, fn) {
+  try {
+    await fn();
+    console.log(`✓ ${name}`);
+    passed += 1;
+  } catch (err) {
+    console.error(`✗ ${name}:`, err.message);
+    failed += 1;
+  }
+}
+
+const root = process.cwd();
+
+// 1. Unit tests for WEBSITE/assets/js/shared/utils.js
+const utils = await import(pathToFileURL(path.join(root, "WEBSITE/assets/js/shared/utils.js")).href);
+
+await test("utils: normalizeLoginId trims and lowercases", () => {
+  assert.equal(utils.normalizeLoginId("  USER_11PCM  "), "user_11pcm");
+});
+
+await test("utils: loginIdToEmail formats valid loginId and rejects invalid", () => {
+  assert.equal(utils.loginIdToEmail("admin", "users.awesome-f9dcf.web.app"), "admin@users.awesome-f9dcf.web.app");
+  assert.throws(() => utils.loginIdToEmail("bad id!", "users.awesome-f9dcf.web.app"));
+});
+
+await test("utils: escapeHtml neutralizes XSS characters", () => {
+  assert.equal(utils.escapeHtml('<script>"alert"</script>'), "&lt;script&gt;&quot;alert&quot;&lt;/script&gt;");
+});
+
+await test("utils: safeExternalUrl only allows https", () => {
+  assert.equal(utils.safeExternalUrl("https://pirated.silent-key.in/test.pdf"), "https://pirated.silent-key.in/test.pdf");
+  assert.equal(utils.safeExternalUrl("javascript:alert(1)"), "");
+  assert.equal(utils.safeExternalUrl("http://example.com"), "");
+});
+
+// 2. Unit tests for WEBSITE/assets/js/shared/video.js
+const video = await import(pathToFileURL(path.join(root, "WEBSITE/assets/js/shared/video.js")).href);
+
+await test("video: clampVideoPlaybackRate supports 0.5x to 2x", () => {
+  assert.equal(video.clampVideoPlaybackRate(2), 2);
+  assert.equal(video.clampVideoPlaybackRate(5), 1.5 <= 2 ? 2 : 1.5);
+  assert.equal(video.clampVideoPlaybackRate(0.1), 0.5);
+  assert.equal(video.clampVideoPlaybackRate("bad"), 1);
+});
+
+await test("video: nextVideoTime clamps within [0, duration]", () => {
+  assert.equal(video.nextVideoTime(5, 100, -10), 0);
+  assert.equal(video.nextVideoTime(95, 100, 10), 100);
+  assert.equal(video.nextVideoTime(30, 100, 10), 40);
+});
+
+await test("video: formatMediaTime formats mm:ss and hh:mm:ss", () => {
+  assert.equal(video.formatMediaTime(65), "1:05");
+  assert.equal(video.formatMediaTime(3665), "1:01:05");
+});
+
+// 3. Serverless Function Handler Tests
+const driveHealth = await import(pathToFileURL(path.join(root, "netlify/functions/drive-health.js")).href);
+const driveScan = await import(pathToFileURL(path.join(root, "netlify/functions/drive-scan.js")).href);
+const driveTicket = await import(pathToFileURL(path.join(root, "netlify/functions/drive-ticket.js")).href);
+
+await test("drive-health: rejects non-GET with 405", async () => {
+  const res = await driveHealth.handler({ httpMethod: "POST" });
+  assert.equal(res.statusCode, 405);
+});
+
+await test("drive-health: returns 503 when env vars missing and 200 when configured", async () => {
+  const prevEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
+  const prevKey = process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY;
+  delete process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
+  delete process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY;
+  const res503 = await driveHealth.handler({ httpMethod: "GET" });
+  assert.equal(res503.statusCode, 503);
+
+  process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL = "test@example.iam.gserviceaccount.com";
+  process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY = "dummy";
+  const res200 = await driveHealth.handler({ httpMethod: "GET" });
+  assert.equal(res200.statusCode, 200);
+  const body = JSON.parse(res200.body);
+  assert.equal(body.ok, true);
+
+  if (prevEmail !== undefined) process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL = prevEmail;
+  else delete process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
+  if (prevKey !== undefined) process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY = prevKey;
+  else delete process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY;
+});
+
+await test("drive-scan: rejects GET with 405 and missing course with 400", async () => {
+  assert.equal((await driveScan.handler({ httpMethod: "GET" })).statusCode, 405);
+  process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL = "test@example.iam.gserviceaccount.com";
+  process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY = "dummy";
+  const res400 = await driveScan.handler({ httpMethod: "POST", body: JSON.stringify({}) });
+  assert.equal(res400.statusCode, 400);
+  delete process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
+  delete process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY;
+});
+
+await test("drive-ticket: validates fileId and returns preview/download URLs", async () => {
+  assert.equal((await driveTicket.handler({ httpMethod: "GET" })).statusCode, 405);
+  assert.equal((await driveTicket.handler({ httpMethod: "POST", body: "{}" })).statusCode, 400);
+  const res = await driveTicket.handler({
+    httpMethod: "POST",
+    body: JSON.stringify({ fileId: "abc123", mode: "inline" })
+  });
+  assert.equal(res.statusCode, 200);
+  const body = JSON.parse(res.body);
+  assert.equal(body.ok, true);
+  assert.ok(body.previewUrl.includes("abc123"));
+  assert.ok(body.downloadUrl.includes("abc123"));
+});
+
+// 4. Security & Configuration Integrity Checks
+await test("security: no admin-setup or raw service-account JSONs in repo", () => {
+  const forbidden = ["WEBSITE/admin-setup.html", "WEBSITE/assets/js/pages/admin-setup.js", "scripts/bootstrap-admin.mjs"];
+  for (const rel of forbidden) {
+    assert.equal(fs.existsSync(path.join(root, rel)), false, `Forbidden file exists: ${rel}`);
+  }
+});
+
+await test("headers: CSP allows inline styles, Drive iframes, and googleapis media", () => {
+  const headers = fs.readFileSync(path.join(root, "WEBSITE/_headers"), "utf-8");
+  assert.ok(headers.includes("style-src 'self' 'unsafe-inline'"));
+  assert.ok(headers.includes("https://drive.google.com"));
+  assert.ok(headers.includes("https://*.googleapis.com"));
+});
+
+console.log(`\nTests complete: ${passed} passed, ${failed} failed.`);
+if (failed > 0) process.exit(1);

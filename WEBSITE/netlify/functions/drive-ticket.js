@@ -71,11 +71,14 @@ export async function handler(event) {
     return { statusCode: 400, body: JSON.stringify({ error: "fileId required" }) };
   }
 
+  const previewUrl = `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`;
+  const downloadUrl = `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`;
+
   const creds = getServiceAccount();
   if (creds) {
     try {
       const accessToken = await getAccessToken(creds.client_email, creds.private_key);
-      const streamUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&access_token=${encodeURIComponent(accessToken)}`;
+      const streamUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&acknowledgeAbuse=true&access_token=${encodeURIComponent(accessToken)}`;
       return {
         statusCode: 200,
         headers: { "content-type": "application/json" },
@@ -83,6 +86,8 @@ export async function handler(event) {
           ok: true,
           url: streamUrl,
           ticketUrl: streamUrl,
+          previewUrl,
+          downloadUrl,
           fileId,
           expiresAt: Date.now() + 3300 * 1000
         })
@@ -92,10 +97,7 @@ export async function handler(event) {
     }
   }
 
-  const fallbackUrl = mode === "download"
-    ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`
-    : `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`;
-
+  const fallbackUrl = mode === "download" ? downloadUrl : previewUrl;
   return {
     statusCode: 200,
     headers: { "content-type": "application/json" },
@@ -103,6 +105,8 @@ export async function handler(event) {
       ok: true,
       url: fallbackUrl,
       ticketUrl: fallbackUrl,
+      previewUrl,
+      downloadUrl,
       fileId,
       expiresAt: Date.now() + 3600 * 1000
     })

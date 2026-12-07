@@ -1,4 +1,4 @@
-export const VIDEO_PLAYBACK_RATES = Object.freeze([0.5, 0.75, 1, 1.25, 1.5]);
+export const VIDEO_PLAYBACK_RATES = Object.freeze([0.5, 0.75, 1, 1.25, 1.5, 2]);
 export const VIDEO_MIN_PLAYBACK_RATE = VIDEO_PLAYBACK_RATES[0];
 export const VIDEO_MAX_PLAYBACK_RATE = VIDEO_PLAYBACK_RATES[VIDEO_PLAYBACK_RATES.length - 1];
 
