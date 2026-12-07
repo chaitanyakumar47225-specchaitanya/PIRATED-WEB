@@ -656,19 +656,6 @@ function checkAndResumeProgress() {
   }
 }
 
-// Mode Switcher
-modeSmartCacheBtn?.addEventListener("click", () => {
-  if (currentViewingFile && isVideoFile(currentViewingFile)) {
-    void prepareSmartVideo(currentViewingFile, viewerRequestId);
-  }
-});
-
-modeAdaptiveBtn?.addEventListener("click", () => {
-  if (currentViewingFile && isVideoFile(currentViewingFile)) {
-    void fallbackToProxyStream(currentViewingFile, viewerRequestId);
-  }
-});
-
 videoWifiContinue?.addEventListener("click", () => resolveWifiDecision(true));
 videoWifiCancel?.addEventListener("click", () => resolveWifiDecision(false));
 videoBack10.addEventListener("click", () => seekVideo(-10));

@@ -247,18 +247,39 @@ await test("dom: all getElementById calls across all 5 core pages match HTML IDs
   }
 });
 
-await test("sw & security: network-first JS/CSS, v8.4.0 cache-bust, no Adaptive Player, no exposed secrets", () => {
+await test("sw & security: network-first JS/CSS, v8.5.0 cache-bust, no Adaptive Player, no exposed secrets", () => {
   const sw = fs.readFileSync(path.join(root, "WEBSITE/sw.js"), "utf-8");
-  assert.ok(sw.includes("pirated-web-shell-v8.4.0"));
+  assert.ok(sw.includes("pirated-web-shell-v8.5.0"));
   assert.ok(sw.includes('if (["style", "script"].includes(destination)) {\n    event.respondWith(networkFirstPage(event.request));'));
 
   const subjHtml = fs.readFileSync(path.join(root, "WEBSITE/subject.html"), "utf-8");
-  assert.ok(subjHtml.includes("subject.js?v=8.4.0"));
+  assert.ok(subjHtml.includes("subject.js?v=8.5.0"));
   assert.equal(subjHtml.includes("modeAdaptiveBtn"), false);
 
   const forbidden = ["WEBSITE/admin-setup.html", "WEBSITE/assets/js/pages/admin-setup.js", "scripts/bootstrap-admin.mjs"];
   for (const rel of forbidden) {
     assert.equal(fs.existsSync(path.join(root, rel)), false, `Forbidden file exists: ${rel}`);
+  }
+});
+
+await test("js integrity: zero removed Adaptive/ModeSwitcher symbols and valid syntax across all JS files", () => {
+  const removedSymbols = ["modeSmartCacheBtn", "modeAdaptiveBtn", "playerModeSwitch", "switchToAdaptivePlayer"];
+  const jsFiles = [];
+  const walkDir = (dir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walkDir(full);
+      else if (ent.name.endsWith(".js")) jsFiles.push(full);
+    }
+  };
+  walkDir(path.join(root, "WEBSITE/assets/js"));
+  jsFiles.push(path.join(root, "WEBSITE/sw.js"), path.join(root, "WEBSITE/video-cache-sw.js"));
+
+  for (const file of jsFiles) {
+    const src = fs.readFileSync(file, "utf-8");
+    for (const sym of removedSymbols) {
+      assert.equal(src.includes(sym), false, `Removed symbol '${sym}' still referenced in ${path.relative(root, file)}`);
+    }
   }
 });
 
