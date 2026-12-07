@@ -440,7 +440,7 @@ syncUserCourseOptions();
 
 async function adminUserRequest(action, payload = {}) {
   const idToken = await session.user.getIdToken(true);
-  const response = await fetch("/api/admin/users", {
+  const response = await fetch("/.netlify/functions/admin-users", {
     method: "POST",
     headers: {
       authorization: `Bearer ${idToken}`,

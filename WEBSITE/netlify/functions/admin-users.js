@@ -12,7 +12,7 @@ function getServiceAccount() {
   }
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT || process.env.GOOGLE_SERVICE_ACCOUNT_KEY;
   if (raw) {
-    try { return JSON.parse(raw); } catch (e) { console.error("JSON parse error:", e); }
+    try { return JSON.parse(raw); } catch {}
   }
   return null;
 }
@@ -61,7 +61,7 @@ export async function handler(event) {
       statusCode: 503,
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        error: "Google Service Account is not configured. Please ensure GOOGLE_SERVICE_ACCOUNT_EMAIL and GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY are set."
+        error: "Google Service Account is not configured in Netlify environment variables."
       })
     };
   }
@@ -72,10 +72,9 @@ export async function handler(event) {
     return { statusCode: 401, body: JSON.stringify({ error: "Missing or invalid authorization token" }) };
   }
 
-  const token = match[1];
   let decodedUser;
   try {
-    decodedUser = await admin.auth().verifyIdToken(token);
+    decodedUser = await admin.auth().verifyIdToken(match[1]);
   } catch (err) {
     return { statusCode: 401, body: JSON.stringify({ error: "Session expired or invalid: " + err.message }) };
   }
@@ -98,6 +97,13 @@ export async function handler(event) {
   try {
     if (action === "create") {
       const { name, role = "student", course = "11_pcm" } = body;
+      if (role === "admin") {
+        return {
+          statusCode: 403,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ error: "Administrator accounts cannot be created via API. Provision them directly in Firebase Console." })
+        };
+      }
       if (!name || name.trim().length < 2) {
         return { statusCode: 400, body: JSON.stringify({ error: "Name must be at least 2 characters" }) };
       }
@@ -106,9 +112,7 @@ export async function handler(event) {
       let counter = 0;
       do {
         const randomNum = Math.floor(1000 + Math.random() * 9000);
-        loginId = role === "admin"
-          ? `admin_${randomNum}`
-          : `user_${course.replace(/[^a-z0-9]/g, "")}_${randomNum}`;
+        loginId = `user_${course.replace(/[^a-z0-9]/g, "")}_${randomNum}`;
         const existing = await db.collection("directory").doc(loginId).get();
         if (!existing.exists) break;
         counter++;
@@ -129,7 +133,7 @@ export async function handler(event) {
         loginId,
         email,
         name: name.trim(),
-        role,
+        role: "student",
         course,
         active: true,
         suspended: false,
@@ -142,7 +146,7 @@ export async function handler(event) {
         uid: userRecord.uid,
         loginId,
         name: name.trim(),
-        role,
+        role: "student",
         course,
         active: true,
         suspended: false
@@ -153,52 +157,34 @@ export async function handler(event) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           ok: true,
-          credentials: {
-            loginId,
-            temporaryPassword,
-            name: name.trim(),
-            role,
-            course
-          }
+          credentials: { loginId, temporaryPassword, name: name.trim(), role: "student", course }
         })
       };
     } else if (action === "resetPassword") {
       const { uid } = body;
       if (!uid) return { statusCode: 400, body: JSON.stringify({ error: "Target UID required" }) };
-
       const userDoc = await db.collection("users").doc(uid).get();
       if (!userDoc.exists) return { statusCode: 404, body: JSON.stringify({ error: "User not found" }) };
-
       const userData = userDoc.data();
       const temporaryPassword = generatePassword();
-
       await admin.auth().updateUser(uid, { password: temporaryPassword });
       await db.collection("users").doc(uid).update({
         firstLoginCompleted: false,
         updatedAt: admin.firestore.FieldValue.serverTimestamp()
       });
-
       return {
         statusCode: 200,
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           ok: true,
-          credentials: {
-            loginId: userData.loginId,
-            temporaryPassword,
-            name: userData.name,
-            role: userData.role,
-            course: userData.course
-          }
+          credentials: { loginId: userData.loginId, temporaryPassword, name: userData.name, role: userData.role, course: userData.course }
         })
       };
     } else if (action === "setSuspended") {
       const { uid, suspended } = body;
       if (!uid) return { statusCode: 400, body: JSON.stringify({ error: "Target UID required" }) };
-
       const userDoc = await db.collection("users").doc(uid).get();
       if (!userDoc.exists) return { statusCode: 404, body: JSON.stringify({ error: "User not found" }) };
-
       const userData = userDoc.data();
       await admin.auth().updateUser(uid, { disabled: Boolean(suspended) });
       await db.collection("users").doc(uid).update({
@@ -206,28 +192,17 @@ export async function handler(event) {
         active: !suspended,
         updatedAt: admin.firestore.FieldValue.serverTimestamp()
       });
-
       if (userData.loginId) {
         await db.collection("directory").doc(userData.loginId).update({
           suspended: Boolean(suspended),
           active: !suspended
         }).catch(() => {});
       }
-
-      return {
-        statusCode: 200,
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ok: true })
-      };
-    } else {
-      return { statusCode: 400, body: JSON.stringify({ error: `Unknown action: ${action}` }) };
+      return { statusCode: 200, headers: { "content-type": "application/json" }, body: JSON.stringify({ ok: true }) };
     }
+    return { statusCode: 400, body: JSON.stringify({ error: `Unknown action: ${action}` }) };
   } catch (err) {
     console.error("adminUserRequest error:", err);
-    return {
-      statusCode: 500,
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ error: err.message || "Internal server error" })
-    };
+    return { statusCode: 500, headers: { "content-type": "application/json" }, body: JSON.stringify({ error: err.message || "Internal server error" }) };
   }
 }
