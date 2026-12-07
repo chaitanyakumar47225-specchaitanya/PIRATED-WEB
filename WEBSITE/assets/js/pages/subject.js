@@ -110,8 +110,8 @@ function setVideoCacheUi({ label, detail, progress = 0, percent = "", error = fa
 }
 
 function setModeButtons(mode) {
-  modeSmartCacheBtn.classList.toggle("active", mode === "smart");
-  modeAdaptiveBtn.classList.toggle("active", mode === "adaptive");
+  modeSmartCacheBtn?.classList.toggle("active", mode === "smart");
+  modeAdaptiveBtn?.classList.toggle("active", mode === "adaptive");
 }
 
 function resolveWifiDecision(approved) {
@@ -660,20 +660,20 @@ function checkAndResumeProgress() {
 }
 
 // Mode Switcher
-modeSmartCacheBtn.addEventListener("click", () => {
+modeSmartCacheBtn?.addEventListener("click", () => {
   if (currentViewingFile && isVideoFile(currentViewingFile)) {
     void prepareSmartVideo(currentViewingFile, viewerRequestId);
   }
 });
 
-modeAdaptiveBtn.addEventListener("click", () => {
+modeAdaptiveBtn?.addEventListener("click", () => {
   if (currentViewingFile && isVideoFile(currentViewingFile)) {
     void switchToAdaptivePlayer(currentViewingFile, viewerRequestId);
   }
 });
 
-videoWifiContinue.addEventListener("click", () => resolveWifiDecision(true));
-videoWifiCancel.addEventListener("click", () => resolveWifiDecision(false));
+videoWifiContinue?.addEventListener("click", () => resolveWifiDecision(true));
+videoWifiCancel?.addEventListener("click", () => resolveWifiDecision(false));
 videoBack10.addEventListener("click", () => seekVideo(-10));
 videoForward10.addEventListener("click", () => seekVideo(10));
 videoSpeed.addEventListener("change", () => applyVideoSpeed(videoSpeed.value));
@@ -754,7 +754,7 @@ if (playerLockOverlay) {
   });
 }
 
-document.getElementById("closeViewerModal").addEventListener("click", () => void closeViewer());
+document.getElementById("closeViewerModal")?.addEventListener("click", () => void closeViewer());
 viewerModal.addEventListener("click", (event) => {
   if (event.target === viewerModal) void closeViewer();
 });
