@@ -1,4 +1,4 @@
-import crypto from "crypto";
+import { signStreamToken } from "./drive-stream.js";
 
 function getServiceAccount() {
   if (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL && process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY) {
@@ -20,38 +20,6 @@ function getServiceAccount() {
     } catch {}
   }
   return null;
-}
-
-function createGoogleJwt(clientEmail, privateKey) {
-  const now = Math.floor(Date.now() / 1000);
-  const header = { alg: "RS256", typ: "JWT" };
-  const payload = {
-    iss: clientEmail,
-    scope: "https://www.googleapis.com/auth/drive.readonly",
-    aud: "https://oauth2.googleapis.com/token",
-    exp: now + 3600,
-    iat: now
-  };
-  const b64H = Buffer.from(JSON.stringify(header)).toString("base64url");
-  const b64P = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  const sign = crypto.createSign("RSA-SHA256");
-  sign.update(`${b64H}.${b64P}`);
-  return `${b64H}.${b64P}.${sign.sign(privateKey, "base64url")}`;
-}
-
-async function getAccessToken(clientEmail, privateKey) {
-  const jwt = createGoogleJwt(clientEmail, privateKey);
-  const res = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion: jwt
-    })
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error_description || data.error || "OAuth failed");
-  return data.access_token;
 }
 
 export async function handler(event) {
@@ -76,25 +44,24 @@ export async function handler(event) {
 
   const creds = getServiceAccount();
   if (creds) {
-    try {
-      const accessToken = await getAccessToken(creds.client_email, creds.private_key);
-      const streamUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&acknowledgeAbuse=true&access_token=${encodeURIComponent(accessToken)}`;
-      return {
-        statusCode: 200,
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          ok: true,
-          url: streamUrl,
-          ticketUrl: streamUrl,
-          previewUrl,
-          downloadUrl,
-          fileId,
-          expiresAt: Date.now() + 3300 * 1000
-        })
-      };
-    } catch (err) {
-      console.warn("OAuth ticket fallback:", err.message);
-    }
+    const expiresAt = Date.now() + 3600 * 1000;
+    const sig = signStreamToken(fileId, expiresAt, creds.private_key);
+    const streamUrl = `/.netlify/functions/drive-stream?fileId=${encodeURIComponent(fileId)}&exp=${expiresAt}&sig=${encodeURIComponent(sig)}`;
+
+    const targetUrl = mode === "download" ? downloadUrl : streamUrl;
+    return {
+      statusCode: 200,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ok: true,
+        url: targetUrl,
+        ticketUrl: streamUrl,
+        previewUrl,
+        downloadUrl,
+        fileId,
+        expiresAt
+      })
+    };
   }
 
   const fallbackUrl = mode === "download" ? downloadUrl : previewUrl;

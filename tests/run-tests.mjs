@@ -134,3 +134,26 @@ await test("headers: CSP allows inline styles, Drive iframes, and googleapis med
 
 console.log(`\nTests complete: ${passed} passed, ${failed} failed.`);
 if (failed > 0) process.exit(1);
+
+// 5. drive-stream & 3MB chunk tests
+const driveStream = await import(pathToFileURL(path.join(root, "netlify/functions/drive-stream.js")).href);
+const videoCache = await import(pathToFileURL(path.join(root, "WEBSITE/assets/js/shared/video-cache.js")).href);
+
+await test("video-cache: piece size is 3 MB (under Netlify 6 MB limit)", () => {
+  assert.equal(videoCache.VIDEO_CACHE_PIECE_BYTES, 3 * 1024 * 1024);
+});
+
+await test("drive-stream: rejects POST (405), missing fileId (400), and bad signature (403)", async () => {
+  process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL = "test@example.iam.gserviceaccount.com";
+  process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY = "test-secret";
+
+  assert.equal((await driveStream.handler({ httpMethod: "POST" })).statusCode, 405);
+  assert.equal((await driveStream.handler({ httpMethod: "GET", queryStringParameters: {} })).statusCode, 400);
+  assert.equal((await driveStream.handler({
+    httpMethod: "GET",
+    queryStringParameters: { fileId: "abc", exp: String(Date.now() + 60000), sig: "bad" }
+  })).statusCode, 403);
+
+  delete process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
+  delete process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY;
+});

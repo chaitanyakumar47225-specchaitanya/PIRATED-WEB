@@ -1,6 +1,6 @@
 const DB_NAME = "pirated-web-video-cache-v1";
 const DB_VERSION = 1;
-const DEFAULT_PIECE_BYTES = 8 * 1024 * 1024;
+const DEFAULT_PIECE_BYTES = 3 * 1024 * 1024;
 const STALE_MS = 24 * 60 * 60 * 1000;
 const TICKET_REFRESH_MARGIN_MS = 30 * 1000;
 const VIRTUAL_PREFIX = "/__pw_video__/";

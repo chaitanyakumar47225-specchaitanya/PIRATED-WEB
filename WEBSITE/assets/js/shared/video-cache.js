@@ -1,6 +1,6 @@
 export const VIDEO_CACHE_DB_NAME = "pirated-web-video-cache-v1";
 export const VIDEO_CACHE_DB_VERSION = 1;
-export const VIDEO_CACHE_PIECE_BYTES = 8 * 1024 * 1024;
+export const VIDEO_CACHE_PIECE_BYTES = 3 * 1024 * 1024;
 export const VIDEO_WIFI_WARNING_BYTES = 500 * 1024 * 1024;
 export const VIDEO_CACHE_STALE_MS = 24 * 60 * 60 * 1000;
 export const VIDEO_CACHE_SAFETY_BYTES = 24 * 1024 * 1024;
