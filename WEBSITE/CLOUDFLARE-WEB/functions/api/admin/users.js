@@ -1,0 +1,290 @@
+import {
+  getGoogleAccessToken,
+  getServiceAccount,
+  jsonResponse,
+  verifyFirebaseIdToken
+} from "../../../lib/google-auth.js";
+
+const AUTH_DOMAIN = "users.awesome-f9dcf.web.app";
+const ADMIN_SCOPES = [
+  "https://www.googleapis.com/auth/identitytoolkit",
+  "https://www.googleapis.com/auth/datastore"
+];
+
+function randomInt(max) {
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  return arr[0] % max;
+}
+
+function generatePassword() {
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghjkmnpqrstuvwxyz";
+  const digits = "23456789";
+  const symbols = "!@#$%^&*";
+  const all = upper + lower + digits + symbols;
+  const pwd = [
+    upper[randomInt(upper.length)],
+    lower[randomInt(lower.length)],
+    digits[randomInt(digits.length)],
+    symbols[randomInt(symbols.length)]
+  ];
+  for (let i = 0; i < 8; i++) {
+    pwd.push(all[randomInt(all.length)]);
+  }
+  for (let i = pwd.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [pwd[i], pwd[j]] = [pwd[j], pwd[i]];
+  }
+  return pwd.join("");
+}
+
+function toFirestoreValue(val) {
+  if (val === null || val === undefined) return { nullValue: null };
+  if (typeof val === "boolean") return { booleanValue: val };
+  if (typeof val === "number") {
+    return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+  }
+  if (val instanceof Date) return { timestampValue: val.toISOString() };
+  return { stringValue: String(val) };
+}
+
+function toFirestoreFields(obj) {
+  const fields = {};
+  for (const [k, v] of Object.entries(obj)) {
+    fields[k] = toFirestoreValue(v);
+  }
+  return fields;
+}
+
+function fromFirestoreFields(fields = {}) {
+  const out = {};
+  for (const [k, v] of Object.entries(fields)) {
+    if ("stringValue" in v) out[k] = v.stringValue;
+    else if ("booleanValue" in v) out[k] = v.booleanValue;
+    else if ("integerValue" in v) out[k] = Number(v.integerValue);
+    else if ("doubleValue" in v) out[k] = Number(v.doubleValue);
+    else if ("timestampValue" in v) out[k] = v.timestampValue;
+    else out[k] = null;
+  }
+  return out;
+}
+
+async function firestoreGet(projectId, accessToken, docPath) {
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/${docPath}`;
+  const res = await fetch(url, {
+    headers: { authorization: `Bearer ${accessToken}` }
+  });
+  if (res.status === 404) return null;
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error?.message || `Firestore read error (${res.status})`);
+  return fromFirestoreFields(data.fields);
+}
+
+async function firestorePatch(projectId, accessToken, docPath, obj, updateMask = null) {
+  const base = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/${docPath}`;
+  const params = new URLSearchParams();
+  if (Array.isArray(updateMask)) {
+    for (const field of updateMask) params.append("updateMask.fieldPaths", field);
+  }
+  const url = params.toString() ? `${base}?${params.toString()}` : base;
+  const res = await fetch(url, {
+    method: "PATCH",
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify({ fields: toFirestoreFields(obj) })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error?.message || `Firestore write error (${res.status})`);
+  return data;
+}
+
+async function identityToolkitCall(projectId, accessToken, endpoint, payload) {
+  const url = `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/${endpoint}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error?.message || `Firebase Auth API error (${res.status})`);
+  }
+  return data;
+}
+
+export async function onRequest(context) {
+  const { request, env } = context;
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "Method not allowed" }, 405);
+  }
+
+  const creds = getServiceAccount(env);
+  if (!creds) {
+    return jsonResponse(
+      { error: "Google Service Account is not configured in Cloudflare Pages environment variables." },
+      503
+    );
+  }
+
+  const authHeader = request.headers.get("authorization") || "";
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  if (!match) {
+    return jsonResponse({ error: "Missing or invalid authorization token" }, 401);
+  }
+
+  const projectId = creds.project_id || "awesome-f9dcf";
+  let decodedUser;
+  try {
+    decodedUser = await verifyFirebaseIdToken(match[1], projectId);
+  } catch (err) {
+    return jsonResponse({ error: "Session expired or invalid: " + err.message }, 401);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "Invalid JSON body" }, 400);
+  }
+
+  try {
+    const accessToken = await getGoogleAccessToken(creds, ADMIN_SCOPES);
+    const callerData = await firestoreGet(projectId, accessToken, `users/${encodeURIComponent(decodedUser.uid)}`);
+    if (!callerData || callerData.role !== "admin") {
+      return jsonResponse({ error: "Administrator privileges required" }, 403);
+    }
+
+    const { action } = body || {};
+
+    if (action === "create") {
+      const { name, role = "student", course = "11_pcm" } = body;
+      if (role === "admin") {
+        return jsonResponse(
+          { error: "Administrator accounts cannot be created via API. Provision them directly in Firebase Console." },
+          403
+        );
+      }
+      if (!name || String(name).trim().length < 2) {
+        return jsonResponse({ error: "Name must be at least 2 characters" }, 400);
+      }
+
+      let loginId;
+      for (let counter = 0; counter < 10; counter++) {
+        const randomNum = 1000 + randomInt(9000);
+        loginId = `user_${String(course).replace(/[^a-z0-9]/g, "")}_${randomNum}`;
+        const existing = await firestoreGet(projectId, accessToken, `directory/${encodeURIComponent(loginId)}`);
+        if (!existing) break;
+      }
+
+      const email = `${loginId}@${AUTH_DOMAIN}`;
+      const temporaryPassword = generatePassword();
+      const created = await identityToolkitCall(projectId, accessToken, "accounts", {
+        email,
+        password: temporaryPassword,
+        displayName: String(name).trim()
+      });
+      const uid = created.localId;
+      const now = new Date();
+
+      await firestorePatch(projectId, accessToken, `users/${encodeURIComponent(uid)}`, {
+        uid,
+        loginId,
+        email,
+        name: String(name).trim(),
+        role: "student",
+        course,
+        active: true,
+        suspended: false,
+        firstLoginCompleted: false,
+        createdAt: now,
+        updatedAt: now
+      });
+
+      await firestorePatch(projectId, accessToken, `directory/${encodeURIComponent(loginId)}`, {
+        uid,
+        loginId,
+        name: String(name).trim(),
+        role: "student",
+        course,
+        active: true,
+        suspended: false
+      });
+
+      return jsonResponse({
+        ok: true,
+        credentials: { loginId, temporaryPassword, name: String(name).trim(), role: "student", course }
+      });
+    }
+
+    if (action === "resetPassword") {
+      const { uid } = body;
+      if (!uid) return jsonResponse({ error: "Target UID required" }, 400);
+      const userData = await firestoreGet(projectId, accessToken, `users/${encodeURIComponent(uid)}`);
+      if (!userData) return jsonResponse({ error: "User not found" }, 404);
+
+      const temporaryPassword = generatePassword();
+      await identityToolkitCall(projectId, accessToken, "accounts:update", {
+        localId: uid,
+        password: temporaryPassword
+      });
+      await firestorePatch(
+        projectId,
+        accessToken,
+        `users/${encodeURIComponent(uid)}`,
+        { firstLoginCompleted: false, updatedAt: new Date() },
+        ["firstLoginCompleted", "updatedAt"]
+      );
+      return jsonResponse({
+        ok: true,
+        credentials: {
+          loginId: userData.loginId,
+          temporaryPassword,
+          name: userData.name,
+          role: userData.role,
+          course: userData.course
+        }
+      });
+    }
+
+    if (action === "setSuspended") {
+      const { uid, suspended } = body;
+      if (!uid) return jsonResponse({ error: "Target UID required" }, 400);
+      const userData = await firestoreGet(projectId, accessToken, `users/${encodeURIComponent(uid)}`);
+      if (!userData) return jsonResponse({ error: "User not found" }, 404);
+
+      const isSuspended = Boolean(suspended);
+      await identityToolkitCall(projectId, accessToken, "accounts:update", {
+        localId: uid,
+        disableUser: isSuspended
+      });
+      await firestorePatch(
+        projectId,
+        accessToken,
+        `users/${encodeURIComponent(uid)}`,
+        { suspended: isSuspended, active: !isSuspended, updatedAt: new Date() },
+        ["suspended", "active", "updatedAt"]
+      );
+      if (userData.loginId) {
+        await firestorePatch(
+          projectId,
+          accessToken,
+          `directory/${encodeURIComponent(userData.loginId)}`,
+          { suspended: isSuspended, active: !isSuspended },
+          ["suspended", "active"]
+        ).catch(() => {});
+      }
+      return jsonResponse({ ok: true });
+    }
+
+    return jsonResponse({ error: `Unknown action: ${action}` }, 400);
+  } catch (err) {
+    console.error("adminUserRequest error:", err);
+    return jsonResponse({ error: err.message || "Internal server error" }, 500);
+  }
+}

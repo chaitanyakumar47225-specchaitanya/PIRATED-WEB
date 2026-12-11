@@ -1,5 +1,5 @@
 [build]
-  publish = "WEBSITE"
+  publish = "WEBSITE/NETLIFY-WEB"
   functions = "netlify/functions"
 
 [build.environment]

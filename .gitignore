@@ -2,6 +2,8 @@ node_modules/
 *.json
 !package.json
 !package-lock.json
-!WEBSITE/manifest.webmanifest
+!WEBSITE/NETLIFY-WEB/manifest.webmanifest
+!WEBSITE/CLOUDFLARE-WEB/public/manifest.webmanifest
 .netlify/
+.wrangler/
 .DS_Store

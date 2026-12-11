@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+if (!globalThis.crypto) globalThis.crypto = crypto.webcrypto;
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -21,7 +22,7 @@ async function test(name, fn) {
 const root = process.cwd();
 
 // 1. Utils Tests
-const utils = await import(pathToFileURL(path.join(root, "WEBSITE/assets/js/shared/utils.js")).href);
+const utils = await import(pathToFileURL(path.join(root, "WEBSITE/NETLIFY-WEB/assets/js/shared/utils.js")).href);
 
 await test("utils: normalizeLoginId trims and lowercases", () => {
   assert.equal(utils.normalizeLoginId("  USER_11PCM  "), "user_11pcm");
@@ -43,7 +44,7 @@ await test("utils: safeExternalUrl only allows https", () => {
 });
 
 // 2. Video Helpers Tests
-const video = await import(pathToFileURL(path.join(root, "WEBSITE/assets/js/shared/video.js")).href);
+const video = await import(pathToFileURL(path.join(root, "WEBSITE/NETLIFY-WEB/assets/js/shared/video.js")).href);
 
 await test("video: clampVideoPlaybackRate supports 0.5x to 2x", () => {
   assert.equal(video.clampVideoPlaybackRate(2), 2);
@@ -64,7 +65,7 @@ await test("video: formatMediaTime formats mm:ss and hh:mm:ss", () => {
 });
 
 // 3. Video Cache Plan & 4MB Chunk Tests
-const videoCache = await import(pathToFileURL(path.join(root, "WEBSITE/assets/js/shared/video-cache.js")).href);
+const videoCache = await import(pathToFileURL(path.join(root, "WEBSITE/NETLIFY-WEB/assets/js/shared/video-cache.js")).href);
 
 await test("video-cache: piece size is 4 MB (5.33 MB base64, safely under Netlify 6 MB limit)", () => {
   assert.equal(videoCache.VIDEO_CACHE_PIECE_BYTES, 4 * 1024 * 1024);
@@ -222,7 +223,7 @@ await test("drive-stream: clamps 10 MB request to 4 MB and returns valid 206 bas
 
 // 5. Service Worker, DOM Integrity, Security & CSP Tests
 await test("video-cache-sw: enforces 4MB piece size, 3x parallel concurrency, and flexible 206 sub-range", () => {
-  const sw = fs.readFileSync(path.join(root, "WEBSITE/video-cache-sw.js"), "utf-8");
+  const sw = fs.readFileSync(path.join(root, "WEBSITE/NETLIFY-WEB/video-cache-sw.js"), "utf-8");
   assert.ok(sw.includes("DEFAULT_PIECE_BYTES = 4 * 1024 * 1024"));
   assert.ok(sw.includes("PREFETCH_CONCURRENCY = 3"));
   assert.ok(sw.includes("contentRange.end > reqEnd"));
@@ -230,11 +231,11 @@ await test("video-cache-sw: enforces 4MB piece size, 3x parallel concurrency, an
 
 await test("dom: all getElementById calls across all 5 core pages match HTML IDs", () => {
   const pairs = [
-    ["WEBSITE/subject.html", "WEBSITE/assets/js/pages/subject.js"],
-    ["WEBSITE/dashboard.html", "WEBSITE/assets/js/pages/dashboard.js"],
-    ["WEBSITE/classes.html", "WEBSITE/assets/js/pages/classes.js"],
-    ["WEBSITE/admin.html", "WEBSITE/assets/js/pages/admin.js"],
-    ["WEBSITE/index.html", "WEBSITE/assets/js/pages/login.js"]
+    ["WEBSITE/NETLIFY-WEB/subject.html", "WEBSITE/NETLIFY-WEB/assets/js/pages/subject.js"],
+    ["WEBSITE/NETLIFY-WEB/dashboard.html", "WEBSITE/NETLIFY-WEB/assets/js/pages/dashboard.js"],
+    ["WEBSITE/NETLIFY-WEB/classes.html", "WEBSITE/NETLIFY-WEB/assets/js/pages/classes.js"],
+    ["WEBSITE/NETLIFY-WEB/admin.html", "WEBSITE/NETLIFY-WEB/assets/js/pages/admin.js"],
+    ["WEBSITE/NETLIFY-WEB/index.html", "WEBSITE/NETLIFY-WEB/assets/js/pages/login.js"]
   ];
   for (const [htmlRel, jsRel] of pairs) {
     const html = fs.readFileSync(path.join(root, htmlRel), "utf-8");
@@ -248,15 +249,15 @@ await test("dom: all getElementById calls across all 5 core pages match HTML IDs
 });
 
 await test("sw & security: network-first JS/CSS, v8.5.0 cache-bust, no Adaptive Player, no exposed secrets", () => {
-  const sw = fs.readFileSync(path.join(root, "WEBSITE/sw.js"), "utf-8");
+  const sw = fs.readFileSync(path.join(root, "WEBSITE/NETLIFY-WEB/sw.js"), "utf-8");
   assert.ok(sw.includes("pirated-web-shell-v8.5.0"));
   assert.ok(sw.includes('if (["style", "script"].includes(destination)) {\n    event.respondWith(networkFirstPage(event.request));'));
 
-  const subjHtml = fs.readFileSync(path.join(root, "WEBSITE/subject.html"), "utf-8");
+  const subjHtml = fs.readFileSync(path.join(root, "WEBSITE/NETLIFY-WEB/subject.html"), "utf-8");
   assert.ok(subjHtml.includes("subject.js?v=8.5.0"));
   assert.equal(subjHtml.includes("modeAdaptiveBtn"), false);
 
-  const forbidden = ["WEBSITE/admin-setup.html", "WEBSITE/assets/js/pages/admin-setup.js", "scripts/bootstrap-admin.mjs"];
+  const forbidden = ["WEBSITE/NETLIFY-WEB/admin-setup.html", "WEBSITE/NETLIFY-WEB/assets/js/pages/admin-setup.js", "scripts/bootstrap-admin.mjs"];
   for (const rel of forbidden) {
     assert.equal(fs.existsSync(path.join(root, rel)), false, `Forbidden file exists: ${rel}`);
   }
@@ -272,8 +273,8 @@ await test("js integrity: zero removed Adaptive/ModeSwitcher symbols and valid s
       else if (ent.name.endsWith(".js")) jsFiles.push(full);
     }
   };
-  walkDir(path.join(root, "WEBSITE/assets/js"));
-  jsFiles.push(path.join(root, "WEBSITE/sw.js"), path.join(root, "WEBSITE/video-cache-sw.js"));
+  walkDir(path.join(root, "WEBSITE/NETLIFY-WEB/assets/js"));
+  jsFiles.push(path.join(root, "WEBSITE/NETLIFY-WEB/sw.js"), path.join(root, "WEBSITE/NETLIFY-WEB/video-cache-sw.js"));
 
   for (const file of jsFiles) {
     const src = fs.readFileSync(file, "utf-8");
@@ -281,6 +282,149 @@ await test("js integrity: zero removed Adaptive/ModeSwitcher symbols and valid s
       assert.equal(src.includes(sym), false, `Removed symbol '${sym}' still referenced in ${path.relative(root, file)}`);
     }
   }
+});
+
+// 6. Dual-Platform Structure & Cloudflare Pages Functions Tests
+const cfHealth = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/drive/health.js")).href);
+const cfScan = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/drive/scan.js")).href);
+const cfTicket = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/drive/ticket.js")).href);
+const cfStream = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/drive/stream.js")).href);
+const cfAdminUsers = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/admin/users.js")).href);
+const cfAuth = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/lib/google-auth.js")).href);
+
+await test("structure: netlify.toml points to WEBSITE/NETLIFY-WEB and no duplicate PIRATED-WEB folder exists", () => {
+  const toml = fs.readFileSync(path.join(root, "netlify.toml"), "utf-8");
+  assert.ok(toml.includes('publish = "WEBSITE/NETLIFY-WEB"'));
+  assert.ok(toml.includes('functions = "netlify/functions"'));
+  assert.equal(fs.existsSync(path.join(root, "PIRATED-WEB")), false, "Duplicate nested PIRATED-WEB folder still exists");
+  assert.equal(fs.existsSync(path.join(root, "WEBSITE/CLOUDFARE WEB")), false, "Old misspelled CLOUDFARE WEB folder still exists");
+});
+
+await test("cloudflare drive/health: handles 405, 503 unconfigured, and 200 configured", async () => {
+  const r405 = await cfHealth.onRequest({ request: new Request("https://pirated.silent-key.in/api/drive/health", { method: "POST" }), env: {} });
+  assert.equal(r405.status, 405);
+
+  const r503 = await cfHealth.onRequest({ request: new Request("https://pirated.silent-key.in/api/drive/health", { method: "GET" }), env: {} });
+  assert.equal(r503.status, 503);
+
+  const r200 = await cfHealth.onRequest({
+    request: new Request("https://pirated.silent-key.in/api/drive/health", { method: "GET" }),
+    env: { GOOGLE_SERVICE_ACCOUNT_EMAIL: "test@example.iam.gserviceaccount.com", GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: "dummy-key" }
+  });
+  assert.equal(r200.status, 200);
+  const data = await r200.json();
+  assert.equal(data.ok, true);
+  assert.equal(data.platform, "cloudflare-pages");
+});
+
+await test("cloudflare drive/scan: rejects GET (405), unconfigured (503), and missing course (400)", async () => {
+  const r405 = await cfScan.onRequest({ request: new Request("https://pirated.silent-key.in/api/drive/scan", { method: "GET" }), env: {} });
+  assert.equal(r405.status, 405);
+
+  const r503 = await cfScan.onRequest({ request: new Request("https://pirated.silent-key.in/api/drive/scan", { method: "POST", body: JSON.stringify({ course: "11_pcm" }) }), env: {} });
+  assert.equal(r503.status, 503);
+
+  const r400 = await cfScan.onRequest({
+    request: new Request("https://pirated.silent-key.in/api/drive/scan", { method: "POST", body: JSON.stringify({}) }),
+    env: { GOOGLE_SERVICE_ACCOUNT_EMAIL: "test@example.iam.gserviceaccount.com", GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: "dummy-key" }
+  });
+  assert.equal(r400.status, 400);
+});
+
+await test("cloudflare drive/ticket & stream: signs /api/drive/stream token and streams raw binary 206", async () => {
+  const { privateKey } = crypto.generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: "pkcs8", format: "pem" }
+  });
+  const env = {
+    GOOGLE_SERVICE_ACCOUNT_EMAIL: "cf-test@awesome-f9dcf.iam.gserviceaccount.com",
+    GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: privateKey
+  };
+
+  const tRes = await cfTicket.onRequest({
+    request: new Request("https://pirated.silent-key.in/api/drive/ticket", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ fileId: "file123", mode: "inline" })
+    }),
+    env
+  });
+  assert.equal(tRes.status, 200);
+  const tData = await tRes.json();
+  assert.ok(tData.ticketUrl.startsWith("/api/drive/stream?fileId=file123&exp="));
+
+  const badSig = await cfStream.onRequest({
+    request: new Request(`https://pirated.silent-key.in/api/drive/stream?fileId=file123&exp=${Date.now() + 60000}&sig=tampered`),
+    env
+  });
+  assert.equal(badSig.status, 403);
+
+  const origFetch = globalThis.fetch;
+  try {
+    const fakeChunk = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
+    globalThis.fetch = async (url, init) => {
+      if (String(url).includes("oauth2.googleapis.com")) {
+        return new Response(JSON.stringify({ access_token: "cf-mock-token", expires_in: 3600 }), { status: 200 });
+      }
+      assert.equal(init.headers.range, "bytes=0-7");
+      return new Response(fakeChunk, {
+        status: 206,
+        headers: {
+          "content-type": "video/mp4",
+          "content-range": "bytes 0-7/1000",
+          "content-length": "8"
+        }
+      });
+    };
+
+    const sRes = await cfStream.onRequest({
+      request: new Request(`https://pirated.silent-key.in${tData.ticketUrl}`, {
+        method: "GET",
+        headers: { range: "bytes=0-7" }
+      }),
+      env
+    });
+    assert.equal(sRes.status, 206);
+    assert.equal(sRes.headers.get("content-range"), "bytes 0-7/1000");
+    const outBytes = new Uint8Array(await sRes.arrayBuffer());
+    assert.deepEqual([...outBytes], [1, 2, 3, 4, 5, 6, 7, 8]);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+await test("cloudflare admin/users: rejects non-POST (405), unconfigured (503), and missing auth (401)", async () => {
+  const r405 = await cfAdminUsers.onRequest({ request: new Request("https://pirated.silent-key.in/api/admin/users", { method: "GET" }), env: {} });
+  assert.equal(r405.status, 405);
+
+  const r503 = await cfAdminUsers.onRequest({ request: new Request("https://pirated.silent-key.in/api/admin/users", { method: "POST" }), env: {} });
+  assert.equal(r503.status, 503);
+
+  const r401 = await cfAdminUsers.onRequest({
+    request: new Request("https://pirated.silent-key.in/api/admin/users", { method: "POST", body: JSON.stringify({ action: "create" }) }),
+    env: { GOOGLE_SERVICE_ACCOUNT_EMAIL: "test@example.iam.gserviceaccount.com", GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: "dummy-key" }
+  });
+  assert.equal(r401.status, 401);
+});
+
+await test("cloudflare frontend: uses /api/* routes, has valid DOM IDs, and zero removed symbols", () => {
+  const driveJs = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/shared/drive.js"), "utf-8");
+  const adminJs = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/admin.js"), "utf-8");
+  assert.ok(driveJs.includes("/api/drive/health"));
+  assert.ok(driveJs.includes("/api/drive/scan"));
+  assert.ok(driveJs.includes("/api/drive/ticket"));
+  assert.equal(driveJs.includes("/.netlify/functions/"), false);
+  assert.ok(adminJs.includes("/api/admin/users"));
+  assert.equal(adminJs.includes("/.netlify/functions/"), false);
+
+  const subjHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/subject.html"), "utf-8");
+  const subjJs = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/subject.js"), "utf-8");
+  assert.equal(subjJs.includes("modeSmartCacheBtn"), false);
+  const htmlIds = new Set([...subjHtml.matchAll(/id=["']([^"']+)["']/g)].map((m) => m[1]));
+  for (const m of subjJs.matchAll(/document\.getElementById\(["']([^"']+)["']\)/g)) {
+    assert.ok(htmlIds.has(m[1]), `Missing id="${m[1]}" in CLOUDFLARE-WEB/public/subject.html`);
+  }
+  assert.equal(typeof cfAuth.verifyFirebaseIdToken, "function");
 });
 
 console.log(`\nTests complete: ${passed} passed, ${failed} failed.`);
