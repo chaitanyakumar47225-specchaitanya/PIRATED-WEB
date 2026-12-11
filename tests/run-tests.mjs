@@ -427,5 +427,60 @@ await test("cloudflare frontend: uses /api/* routes, has valid DOM IDs, and zero
   assert.equal(typeof cfAuth.verifyFirebaseIdToken, "function");
 });
 
+await test("cloudflare direct stream: open Range clamps to 8 MB raw binary with accept-encoding identity and no Smart Cache stall", async () => {
+  const { privateKey } = crypto.generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: "pkcs8", format: "pem" }
+  });
+  const env = {
+    GOOGLE_SERVICE_ACCOUNT_EMAIL: "cf-open@awesome-f9dcf.iam.gserviceaccount.com",
+    GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: privateKey
+  };
+  const tRes = await cfTicket.onRequest({
+    request: new Request("https://pirated.silent-key.in/api/drive/ticket", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ fileId: "fileOpen", mode: "inline" })
+    }),
+    env
+  });
+  const tData = await tRes.json();
+
+  const origFetch = globalThis.fetch;
+  try {
+    let seenRange = "";
+    let seenEncoding = "";
+    globalThis.fetch = async (url, init) => {
+      if (String(url).includes("oauth2.googleapis.com")) {
+        return new Response(JSON.stringify({ access_token: "cf-mock-open", expires_in: 3600 }), { status: 200 });
+      }
+      seenRange = init.headers.range;
+      seenEncoding = init.headers["accept-encoding"];
+      return new Response(new Uint8Array([9, 8, 7]), {
+        status: 206,
+        headers: { "content-type": "video/mp4", "content-range": "bytes 0-2/100000000", "content-length": "3" }
+      });
+    };
+
+    const sRes = await cfStream.onRequest({
+      request: new Request(`https://pirated.silent-key.in${tData.ticketUrl}`, {
+        method: "GET",
+        headers: { range: "bytes=0-" }
+      }),
+      env
+    });
+    assert.equal(sRes.status, 206);
+    assert.equal(seenRange, `bytes=0-${8 * 1024 * 1024 - 1}`);
+    assert.equal(seenEncoding, "identity");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  const cfSubj = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/subject.js"), "utf-8");
+  assert.ok(cfSubj.includes("Streaming directly via Cloudflare Edge"));
+  const cfSw = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/sw.js"), "utf-8");
+  assert.ok(cfSw.includes("pirated-web-shell-v8.6.0"));
+});
+
 console.log(`\nTests complete: ${passed} passed, ${failed} failed.`);
 if (failed > 0) process.exit(1);

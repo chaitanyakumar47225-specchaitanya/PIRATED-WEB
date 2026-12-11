@@ -390,60 +390,10 @@ async function prepareSmartVideo(file, requestId) {
   videoPlayerShell.hidden = false;
   resetVideoControls();
   resetVideoCacheUi();
-  videoCacheStatus.hidden = false;
+  videoCacheStatus.hidden = true;
+  viewerStatus.textContent = "Connecting to Cloudflare direct stream…";
 
-  const approved = await requestWifiApproval(file);
-  if (!approved || requestId !== viewerRequestId) {
-    if (requestId === viewerRequestId) await closeViewer();
-    return;
-  }
-
-  try {
-    setVideoCacheUi({
-      label: "Preparing smart cache",
-      detail: "Downloading initial 3 MB chunks. Playback begins at 20%.",
-      progress: 0,
-      percent: "0% ready"
-    });
-    const bridge = await getVideoCacheBridge();
-    if (requestId !== viewerRequestId) return;
-    const cacheSession = await bridge.initializeSession(file);
-    if (requestId !== viewerRequestId) {
-      await bridge.clearSession(cacheSession).catch(() => null);
-      return;
-    }
-    const state = {
-      requestId,
-      file,
-      nextFile: nextVideoFor(file),
-      bridge,
-      session: cacheSession,
-      playbackStarted: false,
-      cacheDisabled: false,
-      stage2Started: false,
-      first40Deleted: false,
-      stage3Started: false,
-      middle40Deleted: false,
-      nextPreloadStarted: false,
-      finalCacheReleased: false,
-      tasks: {},
-      nextTask: null
-    };
-    activeVideoState = state;
-
-    await startStagePrefetch(state, "first40", cacheSession.plan.first40, {
-      base: 0,
-      width: 40,
-      label: "Caching first 40%",
-      detail: "Playback begins as soon as 20% is ready.",
-      doneLabel: "First 40% cached",
-      doneDetail: "0–40% cached on device."
-    });
-  } catch (error) {
-    console.error(error);
-    if (requestId !== viewerRequestId) return;
-    await fallbackToProxyStream(file, requestId, "Smart cache unavailable — switched to Adaptive Player.");
-  }
+  await fallbackToProxyStream(file, requestId, "Streaming directly via Cloudflare Edge (8 MB binary chunks).");
 }
 
 function renderCompanionMaterials(file) {
