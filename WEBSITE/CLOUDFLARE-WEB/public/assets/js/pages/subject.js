@@ -393,7 +393,7 @@ async function prepareSmartVideo(file, requestId) {
   videoCacheStatus.hidden = true;
   viewerStatus.textContent = "Connecting to Cloudflare direct stream…";
 
-  await fallbackToProxyStream(file, requestId, "Streaming directly via Cloudflare Edge (8 MB binary chunks).");
+  await fallbackToProxyStream(file, requestId, "Streaming continuously via Cloudflare Edge.");
 }
 
 function renderCompanionMaterials(file) {

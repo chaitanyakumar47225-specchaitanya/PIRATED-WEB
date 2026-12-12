@@ -5,9 +5,6 @@ import {
   verifyStreamToken
 } from "../../../lib/google-auth.js";
 
-const DEFAULT_OPEN_CHUNK_BYTES = 8 * 1024 * 1024; // 8 MB raw binary per open-ended range (2x Netlify, zero Base64)
-const MAX_EXPLICIT_CHUNK_BYTES = 16 * 1024 * 1024; // 16 MB ceiling per single range request
-
 export async function onRequest(context) {
   const { request, env } = context;
   if (request.method !== "GET" && request.method !== "HEAD") {
@@ -33,19 +30,13 @@ export async function onRequest(context) {
     return jsonResponse({ error: "Invalid or expired stream ticket." }, 403);
   }
 
+  // Forward open-ended Range (e.g. bytes=0-) unclamped so Cloudflare pipes one continuous stream
+  // with zero mid-playback chunk cutoffs or repeated Google Drive handshakes.
   const incomingRange = String(request.headers.get("range") || "").trim();
   const rangeMatch = /^bytes=(\d+)-(\d*)$/i.exec(incomingRange);
-  let upstreamRange = `bytes=0-${DEFAULT_OPEN_CHUNK_BYTES - 1}`;
-  if (rangeMatch) {
-    const start = Number(rangeMatch[1]);
-    if (rangeMatch[2]) {
-      const requestedEnd = Number(rangeMatch[2]);
-      const clampedEnd = Math.min(requestedEnd, start + MAX_EXPLICIT_CHUNK_BYTES - 1);
-      upstreamRange = `bytes=${start}-${Math.max(start, clampedEnd)}`;
-    } else {
-      upstreamRange = `bytes=${start}-${start + DEFAULT_OPEN_CHUNK_BYTES - 1}`;
-    }
-  }
+  const upstreamRange = rangeMatch
+    ? (rangeMatch[2] ? `bytes=${Number(rangeMatch[1])}-${Math.max(Number(rangeMatch[1]), Number(rangeMatch[2]))}` : `bytes=${Number(rangeMatch[1])}-`)
+    : "bytes=0-";
 
   try {
     const accessToken = await getGoogleAccessToken(creds, ["https://www.googleapis.com/auth/drive.readonly"]);

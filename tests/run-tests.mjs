@@ -427,7 +427,7 @@ await test("cloudflare frontend: uses /api/* routes, has valid DOM IDs, and zero
   assert.equal(typeof cfAuth.verifyFirebaseIdToken, "function");
 });
 
-await test("cloudflare direct stream: open Range clamps to 8 MB raw binary with accept-encoding identity and no Smart Cache stall", async () => {
+await test("cloudflare continuous stream: open Range forwards bytes=0- unclamped with accept-encoding identity and preload=auto", async () => {
   const { privateKey } = crypto.generateKeyPairSync("rsa", {
     modulusLength: 2048,
     privateKeyEncoding: { type: "pkcs8", format: "pem" }
@@ -470,16 +470,18 @@ await test("cloudflare direct stream: open Range clamps to 8 MB raw binary with 
       env
     });
     assert.equal(sRes.status, 206);
-    assert.equal(seenRange, `bytes=0-${8 * 1024 * 1024 - 1}`);
+    assert.equal(seenRange, "bytes=0-");
     assert.equal(seenEncoding, "identity");
   } finally {
     globalThis.fetch = origFetch;
   }
 
   const cfSubj = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/subject.js"), "utf-8");
-  assert.ok(cfSubj.includes("Streaming directly via Cloudflare Edge"));
+  assert.ok(cfSubj.includes("Streaming continuously via Cloudflare Edge."));
   const cfSw = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/sw.js"), "utf-8");
-  assert.ok(cfSw.includes("pirated-web-shell-v8.6.0"));
+  assert.ok(cfSw.includes("pirated-web-shell-v8.7.0"));
+  const cfSubjHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/subject.html"), "utf-8");
+  assert.ok(cfSubjHtml.includes('preload="auto"'));
 });
 
 console.log(`\nTests complete: ${passed} passed, ${failed} failed.`);
