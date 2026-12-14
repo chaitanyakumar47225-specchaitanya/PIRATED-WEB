@@ -173,7 +173,19 @@ async function releaseCurrentVideoState() {
   if (state.bridge && state.session) await state.bridge.clearSession(state.session).catch(() => null);
 }
 
+let streamStartupTimer = null;
+const STREAM_STARTUP_TIMEOUT_MS = 10_000;
+const MAX_STARTUP_RETRIES = 2;
+
+function clearStreamStartupTimer() {
+  if (streamStartupTimer) {
+    clearTimeout(streamStartupTimer);
+    streamStartupTimer = null;
+  }
+}
+
 async function closeViewerMedia() {
+  clearStreamStartupTimer();
   resolveWifiDecision(false);
   iframeStage.hidden = true;
   viewerFrame.src = "about:blank";
@@ -198,24 +210,46 @@ async function closeViewer() {
   await closeViewerMedia();
 }
 
-async function fallbackToProxyStream(file, requestId, message = "Smart cache paused — streaming 2 MB chunks directly.") {
+async function fallbackToProxyStream(file, requestId, message = "Streaming continuously via Cloudflare Edge.", attempt = 0) {
   if (requestId !== viewerRequestId || !file) return;
+  clearStreamStartupTimer();
   await releaseCurrentVideoState();
   try {
     const ticket = await createDriveTicketInfo(file, session.course, "inline");
     if (requestId !== viewerRequestId) return;
+    const streamUrl = attempt > 0
+      ? `${ticket.url}&retry=${attempt}&t=${Date.now()}`
+      : ticket.url;
     videoPlayerShell.hidden = false;
-    viewerVideo.src = ticket.url;
+    viewerVideo.src = streamUrl;
     viewerVideo.hidden = false;
     videoQuickControls.hidden = false;
-    viewerStatus.textContent = message;
+    viewerStatus.textContent = attempt > 0
+      ? `${message} (Reconnected #${attempt})`
+      : message;
     void viewerVideo.play().catch(() => {});
+
+    if (attempt < MAX_STARTUP_RETRIES) {
+      streamStartupTimer = setTimeout(() => {
+        if (requestId !== viewerRequestId || viewerModal.hidden) return;
+        if (viewerVideo.readyState >= 2) {
+          clearStreamStartupTimer();
+          return;
+        }
+        viewerStatus.textContent = `Reconnecting to faster Google Drive route (${attempt + 1}/${MAX_STARTUP_RETRIES})…`;
+        void fallbackToProxyStream(file, requestId, message, attempt + 1);
+      }, STREAM_STARTUP_TIMEOUT_MS);
+    }
   } catch (err) {
     console.error(err);
     viewerStatus.textContent = err.message || "Video stream unavailable.";
     showToast(err.message || "Video stream unavailable.", "error");
   }
 }
+
+viewerVideo?.addEventListener("loadeddata", clearStreamStartupTimer);
+viewerVideo?.addEventListener("canplay", clearStreamStartupTimer);
+viewerVideo?.addEventListener("playing", clearStreamStartupTimer);
 
 async function beginSmartPlayback(state) {
   if (state.playbackStarted || state.requestId !== viewerRequestId) return;
