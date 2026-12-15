@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#07111f">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <title>Dashboard | PIRATED WEB</title>
-  <link rel="stylesheet" href="/assets/css/app.css?v=8.8.0">
-  <script type="module" src="/assets/js/pages/dashboard.js?v=8.8.0" defer></script>
+  <link rel="stylesheet" href="/assets/css/app.css?v=8.9.0">
+  <script type="module" src="/assets/js/pages/dashboard.js?v=8.9.0" defer></script>
 </head>
 <body>
 <div class="site-shell">
@@ -49,6 +49,29 @@
 <section class="section grid grid-2">
   <article class="card"><p class="label">Current course</p><h2 data-user-course>Course</h2><p id="courseDescription">Physics, Chemistry, Mathematics and English resources.</p><div class="pill"><span data-user-login></span> · <span data-user-role></span></div></article>
   <article class="card"><p class="label">Account validity</p><div class="stat"><strong id="validityValue">∞</strong><span id="validityText">Unlimited access</span></div></article>
+</section>
+
+<section class="section" id="courseProgressSection">
+  <div class="section-header">
+    <div><p class="eyebrow">Study tracker</p><h2>Progress &amp; Backlog</h2></div>
+  </div>
+  <div class="grid grid-3">
+    <article class="card">
+      <p class="label">Lectures completed</p>
+      <div class="stat"><strong id="dashCompletedCount">—</strong><span id="dashCompletedPercent">Loading course videos…</span></div>
+      <div style="background: rgba(255,255,255,0.1); height: 6px; border-radius: 3px; overflow: hidden; margin-top: 10px;">
+        <div id="dashProgressBar" style="background: linear-gradient(90deg, #38bdf8, #34d399); height: 100%; width: 0%; transition: width 0.3s ease;"></div>
+      </div>
+    </article>
+    <article class="card">
+      <p class="label">Backlog remaining</p>
+      <div class="stat"><strong id="dashBacklogHours">—</strong><span id="dashBacklogSpeeds">Calculating hours…</span></div>
+    </article>
+    <article class="card">
+      <p class="label">Total watched</p>
+      <div class="stat"><strong id="dashWatchedHours">—</strong><span id="dashBacklogNote">Synced to your account</span></div>
+    </article>
+  </div>
 </section>
 
 <section class="section" id="continueWatchingSection" hidden>

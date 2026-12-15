@@ -15,7 +15,7 @@ async function driveQuery(q, accessToken, pageToken = "", subrequestCounter = nu
   if (subrequestCounter) subrequestCounter.count += 1;
   const params = new URLSearchParams({
     q,
-    fields: "nextPageToken,files(id,name,mimeType,size,modifiedTime,createdTime)",
+    fields: "nextPageToken,files(id,name,mimeType,size,modifiedTime,createdTime,videoMediaMetadata(durationMillis))",
     pageSize: "1000",
     supportsAllDrives: "true",
     includeItemsFromAllDrives: "true"
@@ -160,6 +160,7 @@ export async function onRequest(context) {
           mimeType: f.mimeType,
           resourceType: isVideo ? "video" : isPdf ? "pdf" : "file",
           size: Number(f.size || 0),
+          durationSeconds: Number(f.videoMediaMetadata?.durationMillis) > 0 ? Math.round(Number(f.videoMediaMetadata.durationMillis) / 1000) : 0,
           parentFolderId: current.id,
           path: [...current.path, f.name],
           course,

@@ -16,6 +16,14 @@ import {
   formatMediaTime,
   nextVideoTime
 } from "../shared/video.js";
+import {
+  computeVideoStats,
+  formatBacklogHours,
+  getInitialProgressMap,
+  persistLastWatched,
+  persistVideoProgress,
+  resolveVideoDuration
+} from "../shared/progress.js";
 import { escapeHtml, naturalCompare } from "../shared/utils.js";
 import { fillUserUi, renderEmpty, showToast, wireCommonUi } from "../shared/ui.js";
 
@@ -53,6 +61,20 @@ const videoWifiContinue = document.getElementById("videoWifiContinue");
 const videoWifiCancel = document.getElementById("videoWifiCancel");
 const viewerStatus = document.getElementById("viewerStatus");
 const viewerOpenLink = document.getElementById("viewerOpenLink");
+const folderProgressSection = document.getElementById("folderProgressSection");
+const folderCompletedBadge = document.getElementById("folderCompletedBadge");
+const folderCompletedText = document.getElementById("folderCompletedText");
+const folderBacklogText = document.getElementById("folderBacklogText");
+const folderProgressBar = document.getElementById("folderProgressBar");
+const folderProgressNote = document.getElementById("folderProgressNote");
+const videoCompletePrompt = document.getElementById("videoCompletePrompt");
+const videoMarkCompleteBtn = document.getElementById("videoMarkCompleteBtn");
+const videoDismissCompleteBtn = document.getElementById("videoDismissCompleteBtn");
+
+const DEFAULT_VIDEO_SPEED = 0.5;
+const progressMap = getInitialProgressMap(session);
+let lastCloudSyncTime = 0;
+let completionPromptDismissedForId = "";
 
 let viewerRequestId = 0;
 let allItems = [];
@@ -76,15 +98,18 @@ function seekVideo(deltaSeconds) {
 
 function applyVideoSpeed(value) {
   const rate = clampVideoPlaybackRate(value);
+  viewerVideo.defaultPlaybackRate = rate;
   viewerVideo.playbackRate = rate;
   videoSpeed.value = String(rate);
 }
 
 function resetVideoControls() {
-  applyVideoSpeed(1);
+  applyVideoSpeed(DEFAULT_VIDEO_SPEED);
   videoTime.textContent = "0:00 / 0:00";
   viewerVideo.hidden = true;
   videoQuickControls.hidden = true;
+  if (videoCompletePrompt) videoCompletePrompt.hidden = true;
+  completionPromptDismissedForId = "";
 }
 
 function resetVideoCacheUi() {
@@ -402,7 +427,28 @@ async function updateSmartCachePlayback() {
   }
 }
 
+function maybeShowCompletePrompt(force = false) {
+  if (!currentViewingFile || !videoCompletePrompt) return;
+  const fileId = currentViewingFile.driveFileId;
+  if (progressMap[fileId]?.completed) {
+    videoCompletePrompt.hidden = true;
+    return;
+  }
+  if (!force && completionPromptDismissedForId === fileId) return;
+  videoCompletePrompt.hidden = false;
+}
+
 async function handleVideoEnded() {
+  maybeShowCompletePrompt(true);
+  if (currentViewingFile && viewerVideo && viewerVideo.duration > 0) {
+    const dur = Math.floor(viewerVideo.duration);
+    void persistVideoProgress(session.user.uid, progressMap, currentViewingFile.driveFileId, {
+      watched: dur,
+      duration: dur
+    }).then(() => {
+      if (currentFolder) renderFolder(currentFolder);
+    });
+  }
   const state = activeVideoState;
   if (!state || state.cacheDisabled || state.finalCacheReleased) return;
   state.finalCacheReleased = true;
@@ -537,6 +583,44 @@ function renderBreadcrumb(folder) {
   }).join('<span class="breadcrumb-separator" aria-hidden="true">/</span>');
 }
 
+function collectSubtreeVideos(folderId) {
+  const result = [];
+  const queue = [folderId];
+  const visited = new Set();
+  while (queue.length) {
+    const id = queue.shift();
+    if (!id || visited.has(id)) continue;
+    visited.add(id);
+    for (const item of allItems) {
+      if (item.parentFolderId !== id) continue;
+      if (item.itemType === "folder") queue.push(item.driveFileId);
+      else if (isVideoFile(item)) result.push(item);
+    }
+  }
+  return result;
+}
+
+function renderFolderProgress(videos) {
+  if (!folderProgressSection) return;
+  if (!videos.length) {
+    folderProgressSection.hidden = true;
+    return;
+  }
+  const stats = computeVideoStats(videos, progressMap);
+  folderProgressSection.hidden = false;
+  folderCompletedBadge.textContent = `${stats.completedVideos} / ${stats.totalVideos} completed`;
+  folderCompletedText.textContent = `${stats.percentComplete}% complete`;
+  folderProgressBar.style.width = `${stats.percentComplete}%`;
+  if (stats.backlogSeconds < 60) {
+    folderBacklogText.textContent = "0m backlog · All caught up!";
+  } else {
+    const at2x = formatBacklogHours(stats.backlogSeconds / 2);
+    folderBacklogText.textContent = `${formatBacklogHours(stats.backlogSeconds)} backlog (${at2x} at 2×)`;
+  }
+  const estNote = stats.estimatedCount > 0 ? " · Run Admin Drive Sync once for exact durations" : "";
+  folderProgressNote.textContent = `Watched ${formatBacklogHours(stats.watchedSeconds)} of ${formatBacklogHours(stats.totalDurationSeconds)} total${estNote}`;
+}
+
 function renderFolder(folder) {
   currentFolder = folder;
   title.textContent = folder.name;
@@ -547,6 +631,9 @@ function renderFolder(folder) {
   backButton.dataset.back = folder.parentFolderId
     ? `/subject.html?folder=${encodeURIComponent(folder.parentFolderId)}`
     : "/classes.html";
+
+  const subtreeVideos = collectSubtreeVideos(folder.driveFileId);
+  renderFolderProgress(subtreeVideos);
 
   const children = allItems
     .filter((item) => item.parentFolderId === folder.driveFileId)
@@ -562,22 +649,52 @@ function renderFolder(folder) {
 
   content.innerHTML = children.map((item) => {
     if (item.itemType === "folder") {
+      const subVids = collectSubtreeVideos(item.driveFileId);
+      const subStats = subVids.length ? computeVideoStats(subVids, progressMap) : null;
+      const subMeta = subStats
+        ? `${subStats.completedVideos}/${subStats.totalVideos} videos done · ${formatBacklogHours(subStats.backlogSeconds)} backlog`
+        : "Folder";
       return `
         <a class="action-card" href="/subject.html?folder=${encodeURIComponent(item.driveFileId)}" aria-label="Open folder ${escapeHtml(item.name)}">
           <span class="action-symbol action-symbol-wide">DIR</span>
-          <span class="action-copy"><strong>${escapeHtml(item.name)}</strong><small>Folder</small></span>
+          <span class="action-copy"><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(subMeta)}</small></span>
           <span class="action-arrow">→</span>
         </a>`;
+    }
+    const isVid = isVideoFile(item);
+    const entry = isVid ? progressMap[item.driveFileId] : null;
+    const isCompleted = Boolean(entry?.completed);
+    let vidProgressHtml = "";
+    if (isVid) {
+      const { seconds: dur, isEstimated } = resolveVideoDuration(item, entry);
+      const watched = isCompleted ? dur : Math.min(dur, Number(entry?.watched || 0));
+      const pct = dur > 0 ? Math.min(100, Math.round((watched / dur) * 100)) : 0;
+      const timeLabel = isCompleted
+        ? `Completed · ${isEstimated ? "~" : ""}${formatMediaTime(dur)}`
+        : (watched >= 10
+          ? `${formatMediaTime(watched)} / ${isEstimated ? "~" : ""}${formatMediaTime(dur)} · ${pct}% watched`
+          : `Not started · ${isEstimated ? "~" : ""}${formatBacklogHours(dur)}`);
+      vidProgressHtml = `
+        <div style="margin-top: 8px; max-width: 360px;">
+          <div style="background: rgba(255,255,255,0.1); height: 5px; border-radius: 3px; overflow: hidden; margin-bottom: 4px;">
+            <div style="background: ${isCompleted ? "#34d399" : "#38bdf8"}; height: 100%; width: ${pct}%; transition: width 0.25s ease;"></div>
+          </div>
+          <small style="color: ${isCompleted ? "#6ee7b7" : "#94a3b8"};">${escapeHtml(timeLabel)}</small>
+        </div>`;
     }
     return `
       <article class="list-item exact-drive-file">
         <div class="list-item-main">
-          <div><span class="badge">${itemLabel(item)}</span></div>
+          <div>
+            <span class="badge ${isCompleted ? "badge-success" : ""}">${isCompleted ? "✓ Completed" : itemLabel(item)}</span>
+          </div>
           <strong>${escapeHtml(item.name)}</strong>
           <small>${escapeHtml((item.path || []).join(" / "))}</small>
+          ${vidProgressHtml}
         </div>
         <div class="list-item-actions">
-          <button class="button button-secondary button-small" type="button" data-preview-id="${escapeHtml(item.driveFileId)}">${isVideoFile(item) ? "Play video" : "Preview"}</button>
+          <button class="button button-secondary button-small" type="button" data-preview-id="${escapeHtml(item.driveFileId)}">${isVid ? (entry?.watched >= 10 && !isCompleted ? "Resume" : "Play video") : "Preview"}</button>
+          ${isVid ? `<button class="button ${isCompleted ? "button-secondary" : ""} button-small" type="button" data-toggle-complete-id="${escapeHtml(item.driveFileId)}">${isCompleted ? "✓ Completed" : "Mark complete"}</button>` : ""}
           ${isPdfFile(item) ? `<button class="button button-small" type="button" data-download-id="${escapeHtml(item.driveFileId)}">Download PDF</button>` : ""}
         </div>
       </article>`;
@@ -586,6 +703,22 @@ function renderFolder(folder) {
   content.querySelectorAll("[data-preview-id]").forEach((button) => button.addEventListener("click", () => {
     const file = itemById.get(button.dataset.previewId);
     if (file) void showViewer(file);
+  }));
+
+  content.querySelectorAll("[data-toggle-complete-id]").forEach((button) => button.addEventListener("click", async () => {
+    const fileId = button.dataset.toggleCompleteId;
+    const file = itemById.get(fileId);
+    if (!file) return;
+    button.disabled = true;
+    const currentlyDone = Boolean(progressMap[fileId]?.completed);
+    const { seconds: dur } = resolveVideoDuration(file, progressMap[fileId]);
+    await persistVideoProgress(session.user.uid, progressMap, fileId, {
+      completed: !currentlyDone,
+      watched: !currentlyDone ? dur : Math.min(Number(progressMap[fileId]?.watched || 0), Math.max(0, dur - 30)),
+      duration: Number(progressMap[fileId]?.duration || file.durationSeconds || 0)
+    });
+    showToast(!currentlyDone ? "Marked lecture as complete!" : "Marked lecture as incomplete.", "info");
+    if (currentFolder) renderFolder(currentFolder);
   }));
 
   content.querySelectorAll("[data-download-id]").forEach((button) => button.addEventListener("click", async () => {
@@ -614,8 +747,13 @@ function saveCurrentProgress() {
   const duration = Math.floor(viewerVideo.duration);
   if (currentTime < 5) return;
 
+  if (duration > 0 && currentTime / duration >= 0.9) {
+    maybeShowCompletePrompt(false);
+  }
+
+  const fileId = currentViewingFile.driveFileId;
   const data = {
-    fileId: currentViewingFile.driveFileId,
+    fileId,
     title: currentViewingFile.name,
     subject: currentFolder?.name || "Lecture",
     parentFolderId: currentViewingFile.parentFolderId,
@@ -624,14 +762,32 @@ function saveCurrentProgress() {
     duration,
     updatedAt: now
   };
+
+  // Always update local cache immediately; sync to Firestore every 10 seconds
   localStorage.setItem("pw_last_watched", JSON.stringify(data));
-  localStorage.setItem(`pw_prog_${currentViewingFile.driveFileId}`, String(currentTime));
+  localStorage.setItem(`pw_prog_${fileId}`, String(currentTime));
+  const prev = progressMap[fileId] || {};
+  progressMap[fileId] = {
+    watched: Math.max(currentTime, Number(prev.watched || 0)),
+    duration,
+    completed: Boolean(prev.completed),
+    updatedAt: now
+  };
+
+  if (now - lastCloudSyncTime >= 10_000) {
+    lastCloudSyncTime = now;
+    void persistVideoProgress(session.user.uid, progressMap, fileId, progressMap[fileId]);
+    void persistLastWatched(session.user.uid, data);
+  }
 }
 
 function checkAndResumeProgress() {
   if (!currentViewingFile || !viewerVideo) return;
+  const fileId = currentViewingFile.driveFileId;
   const resumeParam = Number(new URLSearchParams(window.location.search).get("resume"));
-  const savedProg = Number(localStorage.getItem(`pw_prog_${currentViewingFile.driveFileId}`));
+  const cloudWatched = Number(progressMap[fileId]?.watched || 0);
+  const localWatched = Number(localStorage.getItem(`pw_prog_${fileId}`) || 0);
+  const savedProg = Math.max(cloudWatched, localWatched);
   const targetTime = resumeParam > 0 ? resumeParam : (savedProg > 10 ? savedProg : 0);
 
   if (targetTime > 10 && targetTime < (viewerVideo.duration || 99999) - 20) {
@@ -651,8 +807,28 @@ viewerVideo.addEventListener("timeupdate", () => {
   void updateSmartCachePlayback();
 });
 viewerVideo.addEventListener("loadedmetadata", () => {
+  applyVideoSpeed(videoSpeed.value || DEFAULT_VIDEO_SPEED);
   updateVideoTime();
   checkAndResumeProgress();
+});
+
+videoMarkCompleteBtn?.addEventListener("click", async () => {
+  if (!currentViewingFile) return;
+  const fileId = currentViewingFile.driveFileId;
+  const dur = Math.floor(viewerVideo.duration || progressMap[fileId]?.duration || currentViewingFile.durationSeconds || 0);
+  await persistVideoProgress(session.user.uid, progressMap, fileId, {
+    completed: true,
+    watched: dur,
+    duration: dur
+  });
+  if (videoCompletePrompt) videoCompletePrompt.hidden = true;
+  showToast("Lecture marked as complete!", "info");
+  if (currentFolder) renderFolder(currentFolder);
+});
+
+videoDismissCompleteBtn?.addEventListener("click", () => {
+  if (currentViewingFile) completionPromptDismissedForId = currentViewingFile.driveFileId;
+  if (videoCompletePrompt) videoCompletePrompt.hidden = true;
 });
 viewerVideo.addEventListener("ended", () => void handleVideoEnded());
 viewerVideo.addEventListener("error", () => {

@@ -1,4 +1,6 @@
 import { formatMediaTime } from "../shared/video.js";
+import { isVideoFile } from "../shared/drive.js";
+import { computeVideoStats, formatBacklogHours, getInitialProgressMap } from "../shared/progress.js";
 import { collection, doc, getDoc, getDocs, query, where } from "https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js";
 import { db } from "../shared/firebase.js";
 import {
@@ -85,13 +87,63 @@ async function loadAnnouncements() {
 loadAnnouncements();
 
 
+async function loadCourseProgressAndBacklog() {
+  const countEl = document.getElementById("dashCompletedCount");
+  const pctEl = document.getElementById("dashCompletedPercent");
+  const barEl = document.getElementById("dashProgressBar");
+  const backlogEl = document.getElementById("dashBacklogHours");
+  const speedsEl = document.getElementById("dashBacklogSpeeds");
+  const watchedEl = document.getElementById("dashWatchedHours");
+  const noteEl = document.getElementById("dashBacklogNote");
+  if (!countEl || !backlogEl) return;
+
+  try {
+    const progressMap = getInitialProgressMap(session);
+    const snap = await getDocs(query(collection(db, "courseContent"), where("course", "==", session.course)));
+    const videos = [];
+    snap.forEach((docSnap) => {
+      const item = docSnap.data();
+      if (item.itemType !== "folder" && item.itemType !== "course-root" && isVideoFile(item)) {
+        videos.push(item);
+      }
+    });
+
+    const stats = computeVideoStats(videos, progressMap);
+    countEl.textContent = `${stats.completedVideos} / ${stats.totalVideos}`;
+    pctEl.textContent = `${stats.percentComplete}% completed (${stats.remainingVideos} left)`;
+    if (barEl) barEl.style.width = `${stats.percentComplete}%`;
+
+    backlogEl.textContent = stats.backlogSeconds < 60 ? "0m" : formatBacklogHours(stats.backlogSeconds);
+    if (stats.backlogSeconds < 60) {
+      speedsEl.textContent = "All caught up!";
+    } else {
+      const at15 = formatBacklogHours(stats.backlogSeconds / 1.5);
+      const at2 = formatBacklogHours(stats.backlogSeconds / 2);
+      speedsEl.textContent = `${at15} at 1.5× · ${at2} at 2×`;
+    }
+
+    watchedEl.textContent = formatBacklogHours(stats.watchedSeconds);
+    noteEl.textContent = stats.estimatedCount > 0
+      ? `of ${formatBacklogHours(stats.totalDurationSeconds)} total (est. until Admin Drive Sync)`
+      : `of ${formatBacklogHours(stats.totalDurationSeconds)} total · Cloud synced`;
+  } catch (err) {
+    console.warn("Could not calculate course progress/backlog:", err);
+    if (pctEl) pctEl.textContent = "Progress unavailable";
+  }
+}
+void loadCourseProgressAndBacklog();
+
 function loadContinueWatching() {
   const section = document.getElementById("continueWatchingSection");
   if (!section) return;
   try {
-    const raw = localStorage.getItem("pw_last_watched");
-    if (!raw) return;
-    const item = JSON.parse(raw);
+    const localRaw = localStorage.getItem("pw_last_watched");
+    const localItem = localRaw ? JSON.parse(localRaw) : null;
+    const cloudItem = session.profile?.lastWatched || null;
+    const item = (cloudItem && Number(cloudItem.updatedAt || 0) > Number(localItem?.updatedAt || 0))
+      ? cloudItem
+      : (localItem || cloudItem);
+    if (!item) return;
     if (!item || !item.fileId || !item.title) return;
     if (session.course !== item.course && session.profile.role !== "admin") return;
 

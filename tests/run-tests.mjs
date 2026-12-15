@@ -479,10 +479,69 @@ await test("cloudflare continuous stream: open Range forwards bytes=0- unclamped
   const cfSubj = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/subject.js"), "utf-8");
   assert.ok(cfSubj.includes("Streaming continuously via Cloudflare Edge."));
   const cfSw = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/sw.js"), "utf-8");
-  assert.ok(cfSw.includes("pirated-web-shell-v8.8.0"));
+  assert.ok(cfSw.includes("pirated-web-shell-v8.9.0"));
   assert.ok(cfSubj.includes("Reconnecting to faster Google Drive route"));
   const cfSubjHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/subject.html"), "utf-8");
   assert.ok(cfSubjHtml.includes('preload="auto"'));
+});
+
+// 7. Firestore Video Progress, Backlog Hours & 0.5x Default Tests
+const progressMath = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/shared/progress-math.js")).href);
+
+await test("progress-math: computes completed count, watched time, and exact backlog hours", () => {
+  const videos = [
+    { driveFileId: "v1", durationSeconds: 3600 }, // 1h, completed
+    { driveFileId: "v2", durationSeconds: 5400 }, // 1h 30m, 30m watched -> 1h backlog
+    { driveFileId: "v3", durationSeconds: 7200 }, // 2h, not started -> 2h backlog
+    { driveFileId: "v4", size: 250_000_000 }      // no Drive duration yet -> est ~2000s (~33m)
+  ];
+  const map = {
+    v1: { watched: 3600, duration: 3600, completed: true, updatedAt: 100 },
+    v2: { watched: 1800, duration: 5400, completed: false, updatedAt: 200 }
+  };
+  const stats = progressMath.computeVideoStats(videos, map);
+  assert.equal(stats.totalVideos, 4);
+  assert.equal(stats.completedVideos, 1);
+  assert.equal(stats.remainingVideos, 3);
+  assert.equal(stats.percentComplete, 25);
+  assert.equal(stats.estimatedCount, 1);
+  // Backlog = 0 (v1) + 3600 (v2) + 7200 (v3) + 2000 (v4 est) = 12800s (3h 33m)
+  assert.equal(stats.backlogSeconds, 12800);
+  assert.equal(progressMath.formatBacklogHours(stats.backlogSeconds), "3h 33m");
+  assert.equal(progressMath.formatBacklogHours(0), "0m");
+  assert.equal(progressMath.formatBacklogHours(2700), "45m");
+});
+
+await test("progress-math: mergeProgressMaps prefers newer updatedAt between cloud and local", () => {
+  const merged = progressMath.mergeProgressMaps(
+    { a: { watched: 100, completed: false, updatedAt: 500 }, b: { watched: 300, completed: true, updatedAt: 100 } },
+    { a: { watched: 200, completed: true, updatedAt: 600 }, b: { watched: 50, completed: false, updatedAt: 50 } }
+  );
+  assert.equal(merged.a.completed, true);
+  assert.equal(merged.b.completed, true);
+});
+
+await test("cloudflare features: scan captures videoMediaMetadata, 0.5x default speed, and dashboard+subject DOM IDs match", () => {
+  const scanSrc = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/drive/scan.js"), "utf-8");
+  assert.ok(scanSrc.includes("videoMediaMetadata(durationMillis)"));
+  assert.ok(scanSrc.includes("durationSeconds:"));
+
+  const subjHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/subject.html"), "utf-8");
+  const subjJs = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/subject.js"), "utf-8");
+  assert.ok(subjHtml.includes('<option value="0.5" selected>0.5×</option>'));
+  assert.ok(subjJs.includes("DEFAULT_VIDEO_SPEED = 0.5"));
+  assert.ok(subjHtml.includes('id="videoCompletePrompt"'));
+
+  const dashHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/dashboard.html"), "utf-8");
+  const dashJs = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/dashboard.js"), "utf-8");
+  const dashIds = new Set([...dashHtml.matchAll(/id=["']([^"']+)["']/g)].map((m) => m[1]));
+  for (const m of dashJs.matchAll(/document\.getElementById\(["']([^"']+)["']\)/g)) {
+    assert.ok(dashIds.has(m[1]), `Missing id="${m[1]}" in CLOUDFLARE-WEB/public/dashboard.html`);
+  }
+  const subjIds = new Set([...subjHtml.matchAll(/id=["']([^"']+)["']/g)].map((m) => m[1]));
+  for (const m of subjJs.matchAll(/document\.getElementById\(["']([^"']+)["']\)/g)) {
+    assert.ok(subjIds.has(m[1]), `Missing id="${m[1]}" in CLOUDFLARE-WEB/public/subject.html`);
+  }
 });
 
 console.log(`\nTests complete: ${passed} passed, ${failed} failed.`);
