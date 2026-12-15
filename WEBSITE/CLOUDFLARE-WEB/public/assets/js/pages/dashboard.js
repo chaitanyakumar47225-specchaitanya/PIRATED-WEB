@@ -1,6 +1,6 @@
 import { formatMediaTime } from "../shared/video.js";
 import { isVideoFile } from "../shared/drive.js";
-import { computeVideoStats, formatBacklogHours, getInitialProgressMap } from "../shared/progress.js";
+import { ENCODED_SPEED_MULTIPLIER, computeVideoStats, formatBacklogHours, getInitialProgressMap } from "../shared/progress.js";
 import { collection, doc, getDoc, getDocs, query, where } from "https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js";
 import { db } from "../shared/firebase.js";
 import {
@@ -153,7 +153,7 @@ function loadContinueWatching() {
     const time = Number(item.time || 0);
     const progress = Math.min(100, Math.max(0, Math.round((time / duration) * 100)));
     document.getElementById("continueProgressBar").style.width = `${progress}%`;
-    document.getElementById("continueTimeText").textContent = `${formatMediaTime(time)} of ${formatMediaTime(duration)} (${progress}% completed)`;
+    document.getElementById("continueTimeText").textContent = `${formatMediaTime(time * ENCODED_SPEED_MULTIPLIER)} of ${formatMediaTime(duration * ENCODED_SPEED_MULTIPLIER)} (${progress}% completed)`;
 
     const resumeBtn = document.getElementById("continueResumeButton");
     resumeBtn.href = `/subject.html?folder=${encodeURIComponent(item.parentFolderId || "")}&open=${encodeURIComponent(item.fileId)}&resume=${time}`;

@@ -1,13 +1,14 @@
 import { doc, serverTimestamp, updateDoc } from "https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js";
 import { db } from "./firebase.js";
 import {
+  ENCODED_SPEED_MULTIPLIER,
   computeVideoStats,
   formatBacklogHours,
   mergeProgressMaps,
   resolveVideoDuration
 } from "./progress-math.js";
 
-export { computeVideoStats, formatBacklogHours, mergeProgressMaps, resolveVideoDuration };
+export { ENCODED_SPEED_MULTIPLIER, computeVideoStats, formatBacklogHours, mergeProgressMaps, resolveVideoDuration };
 
 const LOCAL_MAP_PREFIX = "pw_progress_v1_";
 

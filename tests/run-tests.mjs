@@ -479,7 +479,7 @@ await test("cloudflare continuous stream: open Range forwards bytes=0- unclamped
   const cfSubj = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/subject.js"), "utf-8");
   assert.ok(cfSubj.includes("Streaming continuously via Cloudflare Edge."));
   const cfSw = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/sw.js"), "utf-8");
-  assert.ok(cfSw.includes("pirated-web-shell-v8.9.0"));
+  assert.ok(cfSw.includes("pirated-web-shell-v8.10.0"));
   assert.ok(cfSubj.includes("Reconnecting to faster Google Drive route"));
   const cfSubjHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/subject.html"), "utf-8");
   assert.ok(cfSubjHtml.includes('preload="auto"'));
@@ -488,16 +488,16 @@ await test("cloudflare continuous stream: open Range forwards bytes=0- unclamped
 // 7. Firestore Video Progress, Backlog Hours & 0.5x Default Tests
 const progressMath = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/shared/progress-math.js")).href);
 
-await test("progress-math: computes completed count, watched time, and exact backlog hours", () => {
+await test("progress-math: computes completed count, watched time, and 0.5x-based (2x raw) backlog hours", () => {
   const videos = [
-    { driveFileId: "v1", durationSeconds: 3600 }, // 1h, completed
-    { driveFileId: "v2", durationSeconds: 5400 }, // 1h 30m, 30m watched -> 1h backlog
-    { driveFileId: "v3", durationSeconds: 7200 }, // 2h, not started -> 2h backlog
-    { driveFileId: "v4", size: 250_000_000 }      // no Drive duration yet -> est ~2000s (~33m)
+    { driveFileId: "v1", durationSeconds: 1800 }, // 30m raw = 1h real, completed
+    { driveFileId: "v2", durationSeconds: 2100 }, // 35m raw = 1h 10m real, 10m raw (20m real) watched -> 50m backlog
+    { driveFileId: "v3", durationSeconds: 3600 }, // 1h raw = 2h real, not started -> 2h backlog
+    { driveFileId: "v4", size: 125_000_000 }      // no Drive duration yet -> est 1000s raw = 2000s real (~33m)
   ];
   const map = {
-    v1: { watched: 3600, duration: 3600, completed: true, updatedAt: 100 },
-    v2: { watched: 1800, duration: 5400, completed: false, updatedAt: 200 }
+    v1: { watched: 1800, duration: 1800, completed: true, updatedAt: 100 },
+    v2: { watched: 600, duration: 2100, completed: false, updatedAt: 200 }
   };
   const stats = progressMath.computeVideoStats(videos, map);
   assert.equal(stats.totalVideos, 4);
@@ -505,11 +505,18 @@ await test("progress-math: computes completed count, watched time, and exact bac
   assert.equal(stats.remainingVideos, 3);
   assert.equal(stats.percentComplete, 25);
   assert.equal(stats.estimatedCount, 1);
-  // Backlog = 0 (v1) + 3600 (v2) + 7200 (v3) + 2000 (v4 est) = 12800s (3h 33m)
-  assert.equal(stats.backlogSeconds, 12800);
-  assert.equal(progressMath.formatBacklogHours(stats.backlogSeconds), "3h 33m");
-  assert.equal(progressMath.formatBacklogHours(0), "0m");
-  assert.equal(progressMath.formatBacklogHours(2700), "45m");
+  // Backlog = 0 (v1) + 3000 (v2) + 7200 (v3) + 2000 (v4 est) = 12200s (3h 23m)
+  assert.equal(stats.backlogSeconds, 12200);
+  assert.equal(progressMath.formatBacklogHours(stats.backlogSeconds), "3h 23m");
+
+  // Uncompleting v1 (watched reset to 0) restores full 1h (3600s) backlog
+  const uncompletedStats = progressMath.computeVideoStats(
+    [{ driveFileId: "v1", durationSeconds: 1800 }],
+    { v1: { watched: 0, duration: 1800, completed: false, updatedAt: 300 } }
+  );
+  assert.equal(uncompletedStats.completedVideos, 0);
+  assert.equal(uncompletedStats.backlogSeconds, 3600);
+  assert.equal(progressMath.formatBacklogHours(uncompletedStats.backlogSeconds), "1h");
 });
 
 await test("progress-math: mergeProgressMaps prefers newer updatedAt between cloud and local", () => {
@@ -528,8 +535,11 @@ await test("cloudflare features: scan captures videoMediaMetadata, 0.5x default 
 
   const subjHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/subject.html"), "utf-8");
   const subjJs = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/subject.js"), "utf-8");
-  assert.ok(subjHtml.includes('<option value="0.5" selected>0.5×</option>'));
-  assert.ok(subjJs.includes("DEFAULT_VIDEO_SPEED = 0.5"));
+  assert.ok(subjHtml.includes('<option value="1" selected>1×</option>'));
+  assert.ok(subjJs.includes("DEFAULT_UI_SPEED = 1"));
+  assert.ok(subjJs.includes("ACTUAL_SPEED_FACTOR = 0.5"));
+  assert.ok(subjJs.includes("watched: nextCompleted ? rawDur : 0"));
+  assert.ok(subjJs.includes("const isVid = isVideoFile(item);"));
   assert.ok(subjHtml.includes('id="videoCompletePrompt"'));
 
   const dashHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/dashboard.html"), "utf-8");

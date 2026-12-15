@@ -17,6 +17,7 @@ import {
   nextVideoTime
 } from "../shared/video.js";
 import {
+  ENCODED_SPEED_MULTIPLIER,
   computeVideoStats,
   formatBacklogHours,
   getInitialProgressMap,
@@ -71,7 +72,8 @@ const videoCompletePrompt = document.getElementById("videoCompletePrompt");
 const videoMarkCompleteBtn = document.getElementById("videoMarkCompleteBtn");
 const videoDismissCompleteBtn = document.getElementById("videoDismissCompleteBtn");
 
-const DEFAULT_VIDEO_SPEED = 0.5;
+const DEFAULT_UI_SPEED = 1;
+const ACTUAL_SPEED_FACTOR = 0.5; // UI 1x plays at actual 0.5x (2x-encoded lectures)
 const progressMap = getInitialProgressMap(session);
 let lastCloudSyncTime = 0;
 let completionPromptDismissedForId = "";
@@ -88,23 +90,28 @@ let isPlayerLocked = false;
 let lastSaveProgressTime = 0;
 
 function updateVideoTime() {
-  videoTime.textContent = `${formatMediaTime(viewerVideo.currentTime)} / ${formatMediaTime(viewerVideo.duration)}`;
+  const realCurrent = (viewerVideo.currentTime || 0) * ENCODED_SPEED_MULTIPLIER;
+  const realDuration = (viewerVideo.duration || 0) * ENCODED_SPEED_MULTIPLIER;
+  videoTime.textContent = `${formatMediaTime(realCurrent)} / ${formatMediaTime(realDuration)}`;
 }
 
 function seekVideo(deltaSeconds) {
-  viewerVideo.currentTime = nextVideoTime(viewerVideo.currentTime, viewerVideo.duration, deltaSeconds);
+  // Seeking +/-10 real lecture seconds = +/-5 raw video seconds at 0.5x playback
+  const rawDelta = deltaSeconds * ACTUAL_SPEED_FACTOR;
+  viewerVideo.currentTime = nextVideoTime(viewerVideo.currentTime, viewerVideo.duration, rawDelta);
   updateVideoTime();
 }
 
-function applyVideoSpeed(value) {
-  const rate = clampVideoPlaybackRate(value);
-  viewerVideo.defaultPlaybackRate = rate;
-  viewerVideo.playbackRate = rate;
-  videoSpeed.value = String(rate);
+function applyVideoSpeed(uiValue) {
+  const uiRate = clampVideoPlaybackRate(uiValue);
+  const actualRate = Number((uiRate * ACTUAL_SPEED_FACTOR).toFixed(3));
+  viewerVideo.defaultPlaybackRate = actualRate;
+  viewerVideo.playbackRate = actualRate;
+  videoSpeed.value = String(uiRate);
 }
 
 function resetVideoControls() {
-  applyVideoSpeed(DEFAULT_VIDEO_SPEED);
+  applyVideoSpeed(DEFAULT_UI_SPEED);
   videoTime.textContent = "0:00 / 0:00";
   viewerVideo.hidden = true;
   videoQuickControls.hidden = true;
@@ -667,7 +674,7 @@ function renderFolder(folder) {
     let vidProgressHtml = "";
     if (isVid) {
       const { seconds: dur, isEstimated } = resolveVideoDuration(item, entry);
-      const watched = isCompleted ? dur : Math.min(dur, Number(entry?.watched || 0));
+      const watched = isCompleted ? dur : Math.min(dur, Number(entry?.watched || 0) * ENCODED_SPEED_MULTIPLIER);
       const pct = dur > 0 ? Math.min(100, Math.round((watched / dur) * 100)) : 0;
       const timeLabel = isCompleted
         ? `Completed · ${isEstimated ? "~" : ""}${formatMediaTime(dur)}`
@@ -711,10 +718,14 @@ function renderFolder(folder) {
     if (!file) return;
     button.disabled = true;
     const currentlyDone = Boolean(progressMap[fileId]?.completed);
-    const { seconds: dur } = resolveVideoDuration(file, progressMap[fileId]);
+    const { rawSeconds: rawDur } = resolveVideoDuration(file, progressMap[fileId]);
+    const nextCompleted = !currentlyDone;
+    if (!nextCompleted) {
+      try { localStorage.removeItem(`pw_prog_${fileId}`); } catch {}
+    }
     await persistVideoProgress(session.user.uid, progressMap, fileId, {
-      completed: !currentlyDone,
-      watched: !currentlyDone ? dur : Math.min(Number(progressMap[fileId]?.watched || 0), Math.max(0, dur - 30)),
+      completed: nextCompleted,
+      watched: nextCompleted ? rawDur : 0,
       duration: Number(progressMap[fileId]?.duration || file.durationSeconds || 0)
     });
     showToast(!currentlyDone ? "Marked lecture as complete!" : "Marked lecture as incomplete.", "info");
@@ -792,7 +803,7 @@ function checkAndResumeProgress() {
 
   if (targetTime > 10 && targetTime < (viewerVideo.duration || 99999) - 20) {
     viewerVideo.currentTime = targetTime;
-    showToast(`Resumed at ${formatMediaTime(targetTime)}`, "info");
+    showToast(`Resumed at ${formatMediaTime(targetTime * ENCODED_SPEED_MULTIPLIER)}`, "info");
   }
 }
 
@@ -807,7 +818,7 @@ viewerVideo.addEventListener("timeupdate", () => {
   void updateSmartCachePlayback();
 });
 viewerVideo.addEventListener("loadedmetadata", () => {
-  applyVideoSpeed(videoSpeed.value || DEFAULT_VIDEO_SPEED);
+  applyVideoSpeed(videoSpeed.value || DEFAULT_UI_SPEED);
   updateVideoTime();
   checkAndResumeProgress();
 });

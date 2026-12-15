@@ -1,4 +1,5 @@
 const DEFAULT_ESTIMATED_BYTES_PER_SEC = 125_000; // ~1 Mbps fallback estimate if Drive duration hasn't been synced yet
+export const ENCODED_SPEED_MULTIPLIER = 2; // Lectures are encoded at 2x speed, so watching at actual 0.5x (UI 1x) takes 2x raw duration
 
 export function mergeProgressMaps(cloudMap = {}, localMap = {}) {
   const merged = {};
@@ -15,17 +16,18 @@ export function mergeProgressMaps(cloudMap = {}, localMap = {}) {
   return merged;
 }
 
+// Returns REAL watch duration at actual 0.5x playback (UI 1x)
 export function resolveVideoDuration(file, entry) {
-  const recorded = Number(entry?.duration || 0);
-  if (recorded > 0) return { seconds: recorded, isEstimated: false };
-  const driveDur = Number(file?.durationSeconds || 0);
-  if (driveDur > 0) return { seconds: driveDur, isEstimated: false };
+  const recordedRaw = Number(entry?.duration || 0);
+  if (recordedRaw > 0) return { seconds: recordedRaw * ENCODED_SPEED_MULTIPLIER, rawSeconds: recordedRaw, isEstimated: false };
+  const driveDurRaw = Number(file?.durationSeconds || 0);
+  if (driveDurRaw > 0) return { seconds: driveDurRaw * ENCODED_SPEED_MULTIPLIER, rawSeconds: driveDurRaw, isEstimated: false };
   const sizeBytes = Number(file?.size || 0);
   if (sizeBytes > 0) {
-    const est = Math.max(300, Math.min(21_600, Math.round(sizeBytes / DEFAULT_ESTIMATED_BYTES_PER_SEC)));
-    return { seconds: est, isEstimated: true };
+    const estRaw = Math.max(300, Math.min(21_600, Math.round(sizeBytes / DEFAULT_ESTIMATED_BYTES_PER_SEC)));
+    return { seconds: estRaw * ENCODED_SPEED_MULTIPLIER, rawSeconds: estRaw, isEstimated: true };
   }
-  return { seconds: 3600, isEstimated: true };
+  return { seconds: 3600 * ENCODED_SPEED_MULTIPLIER, rawSeconds: 3600, isEstimated: true };
 }
 
 export function computeVideoStats(videoFiles = [], progressMap = {}) {
@@ -41,18 +43,18 @@ export function computeVideoStats(videoFiles = [], progressMap = {}) {
     if (!file || !file.driveFileId) continue;
     totalVideos += 1;
     const entry = progressMap[file.driveFileId] || null;
-    const { seconds: dur, isEstimated } = resolveVideoDuration(file, entry);
+    const { seconds: realDur, isEstimated } = resolveVideoDuration(file, entry);
     if (isEstimated) estimatedCount += 1;
-    totalDurationSeconds += dur;
+    totalDurationSeconds += realDur;
 
     if (entry?.completed) {
       completedVideos += 1;
-      watchedSeconds += dur;
+      watchedSeconds += realDur;
     } else {
-      const watched = Math.min(dur, Math.max(0, Number(entry?.watched || 0)));
-      if (watched >= 10) inProgressVideos += 1;
-      watchedSeconds += watched;
-      backlogSeconds += Math.max(0, dur - watched);
+      const realWatched = Math.min(realDur, Math.max(0, Number(entry?.watched || 0) * ENCODED_SPEED_MULTIPLIER));
+      if (realWatched >= 20) inProgressVideos += 1;
+      watchedSeconds += realWatched;
+      backlogSeconds += Math.max(0, realDur - realWatched);
     }
   }
 
