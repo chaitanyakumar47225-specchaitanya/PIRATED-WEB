@@ -254,6 +254,7 @@ async function fallbackToProxyStream(file, requestId, message = "Streaming conti
       : ticket.url;
     videoPlayerShell.hidden = false;
     viewerVideo.src = streamUrl;
+    applyVideoSpeed(videoSpeed.value || DEFAULT_UI_SPEED);
     viewerVideo.hidden = false;
     videoQuickControls.hidden = false;
     viewerStatus.textContent = attempt > 0
@@ -821,6 +822,9 @@ viewerVideo.addEventListener("loadedmetadata", () => {
   applyVideoSpeed(videoSpeed.value || DEFAULT_UI_SPEED);
   updateVideoTime();
   checkAndResumeProgress();
+});
+viewerVideo.addEventListener("play", () => {
+  applyVideoSpeed(videoSpeed.value || DEFAULT_UI_SPEED);
 });
 
 videoMarkCompleteBtn?.addEventListener("click", async () => {
