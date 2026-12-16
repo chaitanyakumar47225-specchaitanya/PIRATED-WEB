@@ -107,12 +107,13 @@ export async function onRequest(context) {
 
   let body = {};
   try { body = await request.json(); } catch {}
-  const { course, cursor } = body || {};
+  const { course, folderId, courseName: customCourseName, cursor } = body || {};
   if (!course) {
     return jsonResponse({ error: "Course parameter required" }, 400);
   }
 
-  const courseName = course === "11_pcm" ? "Class 11 PCM" : "Class 12 PCM";
+  const courseName = String(customCourseName || "").trim()
+    || (course === "11_pcm" ? "Class 11 PCM" : course === "12_pcm" ? "Class 12 PCM" : course);
   const startedAt = Date.now();
   const subrequestCounter = { count: 1 }; // Reserve 1 for OAuth token exchange
 
@@ -122,7 +123,7 @@ export async function onRequest(context) {
     let state;
 
     if (!cursor) {
-      const rootFolderId = await resolveCourseFolderId(course, accessToken, env, subrequestCounter);
+      const rootFolderId = folderId ? String(folderId).trim() : await resolveCourseFolderId(course, accessToken, env, subrequestCounter);
       records.push({
         driveFileId: rootFolderId,
         name: courseName,

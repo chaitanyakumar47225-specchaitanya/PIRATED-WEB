@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#07111f">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <title>Dashboard | PIRATED WEB</title>
-  <link rel="stylesheet" href="/assets/css/app.css?v=8.11.0">
-  <script type="module" src="/assets/js/pages/dashboard.js?v=8.11.0" defer></script>
+  <link rel="stylesheet" href="/assets/css/app.css?v=8.12.0">
+  <script type="module" src="/assets/js/pages/dashboard.js?v=8.12.0" defer></script>
 </head>
 <body>
 <div class="site-shell">
@@ -33,16 +33,16 @@
 
 <section class="hero">
   <div class="hero-row">
-    <div><p class="eyebrow">Learning dashboard</p><h1>Welcome, <span data-user-name>User</span>!</h1><p>Continue learning, review tests, read notifications, and manage your account from one place.</p></div>
-    <div class="hero-actions admin-hero-actions" data-admin-only hidden>
-      <div class="course-switcher" aria-label="Select the course to view">
+    <div><p class="eyebrow">Learning dashboard</p><h1>Welcome, <span data-user-name>User</span>!</h1><p>Continue learning, read notifications, and manage your account from one place.</p></div>
+    <div class="hero-actions admin-hero-actions">
+      <div class="course-switcher" id="courseSwitcherWrap" aria-label="Select the course to view" hidden>
         <span class="label">Viewing course</span>
-        <div class="segmented-control" role="group" aria-label="Viewing course">
+        <div class="segmented-control" id="courseSwitcherButtons" role="group" aria-label="Viewing course">
           <button class="segment-button" type="button" data-admin-course="11_pcm" aria-pressed="false">Class 11</button>
           <button class="segment-button" type="button" data-admin-course="12_pcm" aria-pressed="false">Class 12</button>
         </div>
       </div>
-      <a class="button button-secondary" href="/admin.html">Admin panel</a>
+      <a class="button button-secondary" href="/admin.html" data-admin-only hidden>Admin panel</a>
     </div>
   </div>
 </section>

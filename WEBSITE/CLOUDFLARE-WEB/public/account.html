@@ -8,7 +8,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <title>Account | PIRATED WEB</title>
   <link rel="stylesheet" href="/assets/css/app.css">
-  <script type="module" src="/assets/js/pages/account.js" defer></script>
+  <script type="module" src="/assets/js/pages/account.js?v=8.12.0" defer></script>
 </head>
 <body>
 <div class="site-shell">
@@ -41,7 +41,7 @@
   <article class="card"><p class="eyebrow">Security</p><h2>Change password</h2><form id="passwordForm" class="form mt-18"><div class="field"><label for="currentPassword">Current password</label><div class="password-row"><input class="input" id="currentPassword" type="password" autocomplete="current-password" required><button class="button button-secondary button-small" type="button" data-password-toggle="currentPassword">Show</button></div></div><div class="field"><label for="newPassword">New password</label><div class="password-row"><input class="input" id="newPassword" type="password" autocomplete="new-password" required><button class="button button-secondary button-small" type="button" data-password-toggle="newPassword">Show</button></div></div><div class="field"><label for="confirmPassword">Confirm password</label><input class="input" id="confirmPassword" type="password" autocomplete="new-password" required></div><button class="button" id="changePasswordButton" type="submit">Change password</button><div class="status" id="passwordStatus"></div></form></article>
 </section>
 <section class="section grid grid-2">
-  <article class="card"><p class="eyebrow">Referral security</p><h2>One-time code</h2><div class="list-item mt-16"><div class="list-item-main"><strong id="referralCode">Loading…</strong><small id="referralCodeNote">The code is private to this account.</small></div><button class="button button-secondary button-small" id="copyReferralCode" type="button">Copy</button></div></article>
+  <article class="card" id="referralCodeCard" hidden><p class="eyebrow">Referral security</p><h2>One-time code</h2><div class="list-item mt-16"><div class="list-item-main"><strong id="referralCode">Loading…</strong><small id="referralCodeNote">The code is private to this account.</small></div><button class="button button-secondary button-small" id="copyReferralCode" type="button">Copy</button></div></article>
   <article class="card"><p class="eyebrow">Referral status</p><h2 id="referralStatus">Checking…</h2><p id="referralStatusText">Loading referral information.</p></article>
 </section>
 <section class="section card"><p class="eyebrow">Locked fields</p><div class="table-wrap mt-16"><table><tbody><tr><th>Login ID</th><td data-user-login></td></tr><tr><th>Course</th><td data-user-course></td></tr><tr><th>Role</th><td data-user-role></td></tr></tbody></table></div></section>

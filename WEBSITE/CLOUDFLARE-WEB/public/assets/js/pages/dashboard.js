@@ -4,8 +4,9 @@ import { ENCODED_SPEED_MULTIPLIER, computeVideoStats, formatBacklogHours, getIni
 import { collection, doc, getDoc, getDocs, query, where } from "https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js";
 import { db } from "../shared/firebase.js";
 import {
+  courseLabel,
   requireSession,
-  setAdminSelectedCourse
+  setSelectedCourse
 } from "../shared/auth.js";
 import { subscribeRelevantNotifications, getReadNotificationIds } from "../shared/notifications.js";
 import { escapeHtml, formatDate, formatDateTime } from "../shared/utils.js";
@@ -16,17 +17,22 @@ if (!session) throw new Error("Session required");
 fillUserUi(session.profile, session.course);
 wireCommonUi();
 
-if (session.profile.role === "admin") {
-  const buttons = Array.from(document.querySelectorAll("[data-admin-course]"));
+const switcherWrap = document.getElementById("courseSwitcherWrap");
+const switcherButtons = document.getElementById("courseSwitcherButtons");
+const availableCourses = session.allowedCourses || [session.course];
+if (switcherWrap && switcherButtons && availableCourses.length > 1) {
+  switcherWrap.hidden = false;
+  switcherButtons.innerHTML = availableCourses.map((cid) => {
+    const active = cid === session.course;
+    return `<button class="segment-button${active ? " active" : ""}" type="button" data-course-choice="${escapeHtml(cid)}" aria-pressed="${active}">${escapeHtml(courseLabel(cid))}</button>`;
+  }).join("");
+  const buttons = Array.from(switcherButtons.querySelectorAll("[data-course-choice]"));
   buttons.forEach((button) => {
-    const active = button.dataset.adminCourse === session.course;
-    button.classList.toggle("active", active);
-    button.setAttribute("aria-pressed", String(active));
     button.addEventListener("click", () => {
-      const nextCourse = button.dataset.adminCourse;
+      const nextCourse = button.dataset.courseChoice;
       if (!nextCourse || nextCourse === session.course) return;
       buttons.forEach((item) => { item.disabled = true; });
-      setAdminSelectedCourse(nextCourse);
+      setSelectedCourse(nextCourse);
       location.reload();
     });
   });

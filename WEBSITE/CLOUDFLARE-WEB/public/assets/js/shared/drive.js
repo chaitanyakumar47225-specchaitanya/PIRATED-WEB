@@ -49,7 +49,11 @@ export async function checkDriveConnection() {
   return authorizedJson("/api/drive/health", { method: "GET", timeoutMs: 18_000 });
 }
 
-export async function scanDriveCourse({ course, onProgress }) {
+export async function listRootDriveFolders() {
+  return authorizedJson("/api/drive/folders", { method: "GET", timeoutMs: 18_000 });
+}
+
+export async function scanDriveCourse({ course, folderId = "", courseName = "", onProgress }) {
   const records = [];
   let cursor = null;
   let batch = 0;
@@ -80,7 +84,7 @@ export async function scanDriveCourse({ course, onProgress }) {
     const result = await authorizedJson("/api/drive/scan", {
       method: "POST",
       timeoutMs: 25_000,
-      body: JSON.stringify({ course, cursor })
+      body: JSON.stringify({ course, folderId: folderId || undefined, courseName: courseName || undefined, cursor })
     });
 
     const batchRecords = Array.isArray(result.records) ? result.records : [];

@@ -479,7 +479,7 @@ await test("cloudflare continuous stream: open Range forwards bytes=0- unclamped
   const cfSubj = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/subject.js"), "utf-8");
   assert.ok(cfSubj.includes("Streaming continuously via Cloudflare Edge."));
   const cfSw = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/sw.js"), "utf-8");
-  assert.ok(cfSw.includes("pirated-web-shell-v8.11.0"));
+  assert.ok(cfSw.includes("pirated-web-shell-v8.12.0"));
   assert.ok(cfSubj.includes("Reconnecting to faster Google Drive route"));
   const cfSubjHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/subject.html"), "utf-8");
   assert.ok(cfSubjHtml.includes('preload="auto"'));
@@ -556,27 +556,40 @@ await test("cloudflare features: scan captures videoMediaMetadata, 0.5x default 
 });
 
 
-await test("cloudflare admin v8.11.0: tests/grading removed, phone/email/payment/delete wired", () => {
+const cfFolders = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/drive/folders.js")).href);
+
+await test("cloudflare admin v8.12.0: dynamic root folders, multi-course access, per-course payments, edit modal & referral gate", async () => {
   const adminHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/admin.html"), "utf-8");
   const adminJs = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/admin.js"), "utf-8");
   const dashHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/dashboard.html"), "utf-8");
   const classesJs = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/classes.js"), "utf-8");
+  const accHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/account.html"), "utf-8");
   const usersFn = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/admin/users.js"), "utf-8");
 
   assert.equal(adminHtml.includes('data-admin-tab="tests"'), false);
   assert.equal(adminHtml.includes('data-admin-tab="grading"'), false);
   assert.equal(dashHtml.includes("/tests.html"), false);
   assert.equal(classesJs.includes("/tests.html"), false);
-  assert.ok(adminHtml.includes('id="userPhone"'));
-  assert.ok(adminHtml.includes('id="userEmail"'));
-  assert.ok(adminHtml.includes('id="userPaymentPaid"'));
-  assert.ok(adminHtml.includes('id="userPaymentAmount"'));
+  assert.ok(adminHtml.includes('id="createUserCoursesList"'));
+  assert.ok(adminHtml.includes('id="editUserModal"'));
+  assert.ok(adminHtml.includes('id="editUserCoursesList"'));
+  assert.ok(adminHtml.includes('id="refreshRootFoldersButton"'));
+  assert.ok(accHtml.includes('id="referralCodeCard" hidden'));
+  assert.ok(dashHtml.includes('id="courseSwitcherWrap"'));
   assert.ok(adminJs.includes('data-delete-user'));
-  assert.ok(adminJs.includes('data-toggle-payment'));
+  assert.ok(adminJs.includes('data-edit-user'));
   assert.ok(usersFn.includes('action === "delete"'));
-  assert.ok(usersFn.includes('action === "setPayment"'));
-  assert.ok(usersFn.includes('paymentPaid'));
-  assert.ok(usersFn.includes('contactEmail'));
+  assert.ok(usersFn.includes('action === "updateUser"'));
+  assert.ok(usersFn.includes('coursePayments'));
+
+  assert.equal(cfFolders.mapRootFolderToCourseId({ id: "146Q9WQnlbVNlkG1yK37tGZdheABsgrvv", name: "Class 11" }), "11_pcm");
+  assert.equal(cfFolders.mapRootFolderToCourseId({ id: "1rRRR2alWfHn3jiSHDGhc1IlC1XB4Gtlx", name: "Class 12" }), "12_pcm");
+  assert.equal(cfFolders.mapRootFolderToCourseId({ id: "abc123", name: "Dropper Batch" }), "folder_abc123");
+
+  const r405 = await cfFolders.onRequest({ request: new Request("https://pirated.silent-key.in/api/drive/folders", { method: "POST" }), env: {} });
+  assert.equal(r405.status, 405);
+  const r503 = await cfFolders.onRequest({ request: new Request("https://pirated.silent-key.in/api/drive/folders", { method: "GET" }), env: {} });
+  assert.equal(r503.status, 503);
 
   const adminIds = new Set([...adminHtml.matchAll(/id=["']([^"']+)["']/g)].map((m) => m[1]));
   for (const m of adminJs.matchAll(/document\.getElementById\(["']([^"']+)["']\)/g)) {

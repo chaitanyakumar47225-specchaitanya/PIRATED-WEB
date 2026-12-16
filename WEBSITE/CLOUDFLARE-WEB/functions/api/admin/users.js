@@ -46,28 +46,84 @@ function toFirestoreValue(val) {
     return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
   }
   if (val instanceof Date) return { timestampValue: val.toISOString() };
+  if (Array.isArray(val)) {
+    return { arrayValue: { values: val.map((item) => toFirestoreValue(item)) } };
+  }
+  if (typeof val === "object") {
+    return { mapValue: { fields: toFirestoreFields(val) } };
+  }
   return { stringValue: String(val) };
 }
 
 function toFirestoreFields(obj) {
   const fields = {};
-  for (const [k, v] of Object.entries(obj)) {
+  for (const [k, v] of Object.entries(obj || {})) {
     fields[k] = toFirestoreValue(v);
   }
   return fields;
 }
 
+function fromFirestoreValue(v) {
+  if (!v || typeof v !== "object") return null;
+  if ("stringValue" in v) return v.stringValue;
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return Number(v.doubleValue);
+  if ("timestampValue" in v) return v.timestampValue;
+  if ("arrayValue" in v) return (v.arrayValue?.values || []).map((item) => fromFirestoreValue(item));
+  if ("mapValue" in v) return fromFirestoreFields(v.mapValue?.fields || {});
+  return null;
+}
+
 function fromFirestoreFields(fields = {}) {
   const out = {};
   for (const [k, v] of Object.entries(fields)) {
-    if ("stringValue" in v) out[k] = v.stringValue;
-    else if ("booleanValue" in v) out[k] = v.booleanValue;
-    else if ("integerValue" in v) out[k] = Number(v.integerValue);
-    else if ("doubleValue" in v) out[k] = Number(v.doubleValue);
-    else if ("timestampValue" in v) out[k] = v.timestampValue;
-    else out[k] = null;
+    out[k] = fromFirestoreValue(v);
   }
   return out;
+}
+
+function sanitizeCoursesAndPayments(rawCourses, fallbackCourse, rawCoursePayments, legacyPaid = false, legacyAmount = "") {
+  const courseList = Array.isArray(rawCourses)
+    ? [...new Set(rawCourses.map((c) => String(c || "").trim()).filter(Boolean))]
+    : [];
+  if (!courseList.length && fallbackCourse) {
+    courseList.push(String(fallbackCourse).trim());
+  }
+  if (!courseList.length) {
+    courseList.push("11_pcm");
+  }
+
+  const coursePayments = {};
+  const inputMap = (rawCoursePayments && typeof rawCoursePayments === "object") ? rawCoursePayments : {};
+  let anyPaid = false;
+  let totalNumericAmount = 0;
+  const amountLabels = [];
+
+  for (const cid of courseList) {
+    const entry = inputMap[cid] || {};
+    const paid = entry.paid !== undefined ? Boolean(entry.paid) : Boolean(legacyPaid && courseList.length === 1);
+    const amount = String(entry.amount ?? (courseList.length === 1 ? legacyAmount : "") ?? "").trim().slice(0, 20);
+    coursePayments[cid] = { paid, amount, updatedAt: new Date().toISOString() };
+    if (paid) {
+      anyPaid = true;
+      const num = Number(amount.replace(/[^0-9.]/g, ""));
+      if (Number.isFinite(num) && num > 0) totalNumericAmount += num;
+      else if (amount) amountLabels.push(amount);
+    }
+  }
+
+  const summaryAmount = totalNumericAmount > 0
+    ? String(totalNumericAmount)
+    : (amountLabels.join(", ") || String(legacyAmount || "").trim().slice(0, 20));
+
+  return {
+    courses: courseList,
+    primaryCourse: courseList[0],
+    coursePayments,
+    paymentPaid: anyPaid,
+    paymentAmount: summaryAmount
+  };
 }
 
 async function firestoreGet(projectId, accessToken, docPath) {
@@ -181,6 +237,8 @@ export async function onRequest(context) {
         name,
         role = "student",
         course = "11_pcm",
+        courses = null,
+        coursePayments = null,
         phone = "",
         contactEmail = "",
         paymentPaid = false,
@@ -199,13 +257,15 @@ export async function onRequest(context) {
       const cleanName = String(name).trim();
       const cleanPhone = String(phone || "").trim().slice(0, 30);
       const cleanContactEmail = String(contactEmail || "").trim().slice(0, 120);
-      const isPaid = Boolean(paymentPaid);
-      const cleanPaymentAmount = String(paymentAmount ?? "").trim().slice(0, 20);
+      const normalized = sanitizeCoursesAndPayments(courses, course, coursePayments, paymentPaid, paymentAmount);
 
       let loginId;
+      const loginPrefix = normalized.courses.length > 1
+        ? "multi"
+        : String(normalized.primaryCourse).replace(/[^a-z0-9]/gi, "").slice(0, 12).toLowerCase() || "course";
       for (let counter = 0; counter < 10; counter++) {
         const randomNum = 1000 + randomInt(9000);
-        loginId = `user_${String(course).replace(/[^a-z0-9]/g, "")}_${randomNum}`;
+        loginId = `user_${loginPrefix}_${randomNum}`;
         const existing = await firestoreGet(projectId, accessToken, `directory/${encodeURIComponent(loginId)}`);
         if (!existing) break;
       }
@@ -227,10 +287,12 @@ export async function onRequest(context) {
         name: cleanName,
         phone: cleanPhone,
         contactEmail: cleanContactEmail,
-        paymentPaid: isPaid,
-        paymentAmount: cleanPaymentAmount,
+        paymentPaid: normalized.paymentPaid,
+        paymentAmount: normalized.paymentAmount,
+        coursePayments: normalized.coursePayments,
         role: "student",
-        course,
+        course: normalized.primaryCourse,
+        courses: normalized.courses,
         active: true,
         suspended: false,
         firstLoginCompleted: false,
@@ -243,7 +305,8 @@ export async function onRequest(context) {
         loginId,
         name: cleanName,
         role: "student",
-        course,
+        course: normalized.primaryCourse,
+        courses: normalized.courses,
         active: true,
         suspended: false
       });
@@ -256,12 +319,66 @@ export async function onRequest(context) {
           name: cleanName,
           phone: cleanPhone,
           contactEmail: cleanContactEmail,
-          paymentPaid: isPaid,
-          paymentAmount: cleanPaymentAmount,
+          paymentPaid: normalized.paymentPaid,
+          paymentAmount: normalized.paymentAmount,
+          coursePayments: normalized.coursePayments,
           role: "student",
-          course
+          course: normalized.primaryCourse,
+          courses: normalized.courses
         }
       });
+    }
+
+    if (action === "updateUser") {
+      const { uid, name, phone, contactEmail, courses, coursePayments } = body;
+      if (!uid) return jsonResponse({ error: "Target UID required" }, 400);
+      const userData = await firestoreGet(projectId, accessToken, `users/${encodeURIComponent(uid)}`);
+      if (!userData) return jsonResponse({ error: "User not found" }, 404);
+
+      const cleanName = name !== undefined ? String(name).trim() : (userData.name || "");
+      if (cleanName.length < 2) {
+        return jsonResponse({ error: "Name must be at least 2 characters" }, 400);
+      }
+      const cleanPhone = phone !== undefined ? String(phone || "").trim().slice(0, 30) : (userData.phone || "");
+      const cleanContactEmail = contactEmail !== undefined ? String(contactEmail || "").trim().slice(0, 120) : (userData.contactEmail || "");
+      const normalized = sanitizeCoursesAndPayments(
+        courses,
+        userData.course || "11_pcm",
+        coursePayments !== undefined ? coursePayments : (userData.coursePayments || {}),
+        userData.paymentPaid,
+        userData.paymentAmount
+      );
+
+      const patchData = {
+        name: cleanName,
+        phone: cleanPhone,
+        contactEmail: cleanContactEmail,
+        course: normalized.primaryCourse,
+        courses: normalized.courses,
+        coursePayments: normalized.coursePayments,
+        paymentPaid: normalized.paymentPaid,
+        paymentAmount: normalized.paymentAmount,
+        updatedAt: new Date()
+      };
+      await firestorePatch(
+        projectId,
+        accessToken,
+        `users/${encodeURIComponent(uid)}`,
+        patchData,
+        Object.keys(patchData)
+      );
+
+      if (userData.loginId) {
+        await firestorePatch(
+          projectId,
+          accessToken,
+          `directory/${encodeURIComponent(userData.loginId)}`,
+          { name: cleanName, course: normalized.primaryCourse, courses: normalized.courses },
+          ["name", "course", "courses"]
+        ).catch(() => {});
+      }
+
+      return jsonResponse({ ok: true, updated: patchData });
     }
 
     if (action === "resetPassword") {
