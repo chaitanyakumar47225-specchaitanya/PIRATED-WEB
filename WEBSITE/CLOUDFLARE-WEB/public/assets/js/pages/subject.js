@@ -317,7 +317,14 @@ async function fallbackToProxyStream(file, requestId, message = "Streaming conti
     viewerStatus.textContent = attempt > 0
       ? `${message} (Reconnected #${attempt})`
       : message;
-    void viewerVideo.play().catch(() => {});
+    void viewerVideo.play().catch((playErr) => {
+      if (requestId !== viewerRequestId || viewerModal.hidden) return;
+      updatePlayPauseIcon();
+      if (customPlayerBar) customPlayerBar.classList.remove("controls-hidden");
+      if (playErr?.name === "NotAllowedError") {
+        viewerStatus.textContent = "Ready — tap ▶ Play to start (browser blocked autoplay).";
+      }
+    });
 
     if (attempt < MAX_STARTUP_RETRIES) {
       streamStartupTimer = setTimeout(() => {
@@ -1004,6 +1011,11 @@ const seekOverlayLeft = document.getElementById("seekOverlayLeft");
 const seekOverlayRight = document.getElementById("seekOverlayRight");
 const playerLockOverlay = document.getElementById("playerLockOverlay");
 const videoLockBtn = document.getElementById("videoLockBtn");
+const videoReloadBtn = document.getElementById("videoReloadBtn");
+videoReloadBtn?.addEventListener("click", () => {
+  if (!currentViewingFile) return;
+  void showViewer(currentViewingFile);
+});
 
 let lastTapTime = 0;
 let lastTapX = 0;
