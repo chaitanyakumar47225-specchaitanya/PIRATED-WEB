@@ -3,7 +3,7 @@
 // Import smart video cache service worker into unified worker
 importScripts("/video-cache-sw.js");
 
-const CACHE_VERSION = "pirated-web-shell-v8.10.1";
+const CACHE_VERSION = "pirated-web-shell-v8.11.0";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const PAGE_CACHE = `${CACHE_VERSION}-pages`;
 const OFFLINE_URL = "/offline.html";

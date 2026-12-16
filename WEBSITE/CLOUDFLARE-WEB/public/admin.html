@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#07111f">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <title>Admin panel | PIRATED WEB</title>
-  <link rel="stylesheet" href="/assets/css/app.css?v=8.10.1">
-  <script type="module" src="/assets/js/pages/admin.js?v=8.10.1" defer></script>
+  <link rel="stylesheet" href="/assets/css/app.css?v=8.11.0">
+  <script type="module" src="/assets/js/pages/admin.js?v=8.11.0" defer></script>
 </head>
 <body>
 <div class="site-shell">
@@ -31,14 +31,12 @@
 
 <main id="main" class="page">
 
-<section class="page-heading"><p class="eyebrow">Administrator</p><h1>Admin panel</h1><p>Manage notifications, announcements, course content, tests, referrals, user profiles, and application settings.</p></section>
+<section class="page-heading"><p class="eyebrow">Administrator</p><h1>Admin panel</h1><p>Manage notifications, announcements, course content, referrals, user profiles, and application settings.</p></section>
 <div class="admin-layout">
   <nav class="card admin-nav" aria-label="Admin sections">
     <button class="active" type="button" data-admin-tab="notifications">Notifications</button>
     <button type="button" data-admin-tab="announcements">Announcements</button>
     <button type="button" data-admin-tab="drive">Drive index</button>
-    <button type="button" data-admin-tab="tests">Tests</button>
-    <button type="button" data-admin-tab="grading">Grading</button>
     <button type="button" data-admin-tab="referrals">Referrals</button>
     <button type="button" data-admin-tab="users">Users</button>
     <button type="button" data-admin-tab="settings">Settings</button>
@@ -49,7 +47,7 @@
       <form id="notificationForm" class="form">
         <div class="form-grid"><div class="field"><label for="notificationTitle">Title</label><input class="input" id="notificationTitle" maxlength="100" required></div><div class="field"><label for="notificationPriority">Priority</label><select class="select" id="notificationPriority"><option value="normal">Normal</option><option value="important">Important</option><option value="urgent">Urgent</option></select></div></div>
         <div class="field"><label for="notificationMessage">Message</label><textarea class="textarea" id="notificationMessage" maxlength="1000" required></textarea></div>
-        <div class="form-grid"><div class="field"><label for="notificationAudience">Audience</label><select class="select" id="notificationAudience"><option value="all">Everyone</option><option value="11_pcm">Class 11 only</option><option value="12_pcm">Class 12 only</option><option value="both">Both courses</option><option value="user">Selected users</option></select></div><div class="field"><label for="notificationLink">Destination page</label><input class="input" id="notificationLink" placeholder="/classes.html or /tests.html"></div></div>
+        <div class="form-grid"><div class="field"><label for="notificationAudience">Audience</label><select class="select" id="notificationAudience"><option value="all">Everyone</option><option value="11_pcm">Class 11 only</option><option value="12_pcm">Class 12 only</option><option value="both">Both courses</option><option value="user">Selected users</option></select></div><div class="field"><label for="notificationLink">Destination page</label><input class="input" id="notificationLink" placeholder="/classes.html or /dashboard.html"></div></div>
         <div class="field" id="notificationUsersField" hidden><label for="notificationUsers">Selected user UIDs</label><textarea class="textarea" id="notificationUsers" placeholder="One Firebase UID per line"></textarea><div class="field-help">Use Firebase UIDs, not passwords or email addresses.</div></div>
         <button class="button" id="publishNotificationButton" type="submit">Publish notification</button><div class="status" id="notificationStatus"></div>
       </form>
@@ -79,25 +77,6 @@
       <div class="section"><div class="section-header"><div><p class="eyebrow">Latest scan</p><h3>Indexed files</h3></div></div><div id="drivePreview" class="list"></div></div>
     </section>
 
-    <section class="card" data-admin-panel="tests" hidden>
-      <div class="section-header"><div><p class="eyebrow">Assessment</p><h2>Create or schedule test</h2></div></div>
-      <form id="testForm" class="form">
-        <div class="form-grid"><div class="field"><label for="testName">Test title</label><input class="input" id="testName" required></div><div class="field"><label for="testCourse">Course</label><select class="select" id="testCourse"><option value="11_pcm">Class 11</option><option value="12_pcm">Class 12</option></select></div></div>
-        <div class="form-grid"><div class="field"><label for="testSubject">Subject</label><input class="input" id="testSubject" placeholder="Physics" required></div><div class="field"><label for="testDuration">Duration in minutes</label><input class="input" id="testDuration" type="number" min="1" max="300" value="60" required></div></div>
-        <div class="form-grid"><div class="field"><label for="testStart">Start time</label><input class="input" id="testStart" type="datetime-local" required></div><div class="field"><label for="testEnd">End time</label><input class="input" id="testEnd" type="datetime-local" required></div></div>
-        <div class="field"><label for="testQuestions">Questions JSON</label><textarea class="textarea min-h-240" id="testQuestions" required></textarea><div class="field-help">Array format: [{"id":"q1","text":"Question","options":["A","B","C","D"],"correctIndex":1,"marks":4,"explanation":"..."}]</div></div>
-        <div class="form-grid"><div class="field"><label for="questionPdfUrl">Question PDF link (optional)</label><input class="input" id="questionPdfUrl" type="url"></div><div class="field"><label for="solutionPdfUrl">Solution PDF link (optional)</label><input class="input" id="solutionPdfUrl" type="url"></div></div>
-        <label class="checkbox"><input id="testPublished" type="checkbox" checked><span>Publish immediately</span></label>
-        <button class="button" type="submit">Create test</button><div class="status" id="testStatus"></div>
-      </form>
-      <div class="section"><div id="adminTestList" class="list"></div></div>
-    </section>
-
-    <section class="card" data-admin-panel="grading" hidden>
-      <div class="section-header"><div><p class="eyebrow">Results</p><h2>Grade submitted attempts</h2></div><button class="button button-secondary button-small" id="refreshAttempts" type="button">Refresh</button></div>
-      <div id="attemptList" class="list"></div><div class="status" id="gradingStatus"></div>
-    </section>
-
     <section class="card" data-admin-panel="referrals" hidden>
       <div class="section-header"><div><p class="eyebrow">Referral records</p><h2>Review referrals</h2></div><button class="button button-secondary button-small" id="refreshReferrals" type="button">Refresh</button></div>
       <div id="adminReferralList" class="list"></div>
@@ -105,12 +84,20 @@
 
     <section class="card" data-admin-panel="users" hidden>
       <div class="section-header"><div><p class="eyebrow">Secure account provisioning</p><h2>Create user</h2></div><span class="badge badge-success">Backend generated</span></div>
-      <p>Enter only the person’s name, role, and course. The protected Netlify Function creates the Firebase Authentication account, generates a unique Login ID and temporary password, and writes the matching Firestore records.</p>
+      <p>Enter the person’s details, role, course, and payment status. The protected Cloudflare Function creates the Firebase Authentication account, generates a unique Login ID and temporary password, and writes the matching Firestore records.</p>
       <form id="userForm" class="form mt-18">
         <div class="field"><label for="userName">Full name</label><input class="input" id="userName" autocomplete="off" maxlength="80" placeholder="Student name" required><div class="field-help">Use the name that should appear in the account and dashboard.</div></div>
         <div class="form-grid">
+          <div class="field"><label for="userPhone">Phone number (optional)</label><input class="input" id="userPhone" type="tel" autocomplete="off" maxlength="30" placeholder="+91 98765 43210"></div>
+          <div class="field"><label for="userEmail">Email address (optional)</label><input class="input" id="userEmail" type="email" autocomplete="off" maxlength="120" placeholder="student@example.com"></div>
+        </div>
+        <div class="form-grid">
           <div class="field"><label for="userRole">Role</label><select class="select" id="userRole"><option value="student">Student</option><option value="admin">Administrator</option></select></div>
           <div class="field"><label for="userCourse">Course</label><select class="select" id="userCourse"><option value="11_pcm">Class 11 PCM</option><option value="12_pcm">Class 12 PCM</option></select><div class="field-help" id="userCourseHelp">Students receive access only to their selected course.</div></div>
+        </div>
+        <div class="form-grid">
+          <div class="field"><label for="userPaymentPaid">Payment status</label><select class="select" id="userPaymentPaid"><option value="true">Payment paid</option><option value="false" selected>Unpaid / Pending</option></select></div>
+          <div class="field"><label for="userPaymentAmount">Amount paid (optional)</label><input class="input" id="userPaymentAmount" type="text" inputmode="decimal" autocomplete="off" maxlength="20" placeholder="e.g. 499"></div>
         </div>
         <button class="button" id="createUserButton" type="submit">Generate account</button>
         <div class="status" id="userStatus" role="status" aria-live="polite"></div>

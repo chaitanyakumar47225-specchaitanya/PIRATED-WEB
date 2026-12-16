@@ -1,5 +1,4 @@
 import {
-  Timestamp,
   addDoc,
   collection,
   deleteDoc,
@@ -23,7 +22,6 @@ import {
   formatDateTime,
   normalizeLoginId,
   randomCode,
-  safeExternalUrl,
   setStatus,
   sha256
 } from "../shared/utils.js";
@@ -253,151 +251,6 @@ document.getElementById("exportDriveButton").addEventListener("click", async () 
   downloadJson(`pirated-web-${course}-drive-index.json`, snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
 });
 
-// Tests
-
-document.getElementById("testQuestions").value = JSON.stringify([
-  { id: "q1", text: "Example question", options: ["Option A", "Option B", "Option C", "Option D"], correctIndex: 0, marks: 4, explanation: "Explain the answer here." }
-], null, 2);
-
-document.getElementById("testForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const status = document.getElementById("testStatus");
-  try {
-    const rawQuestions = JSON.parse(document.getElementById("testQuestions").value);
-    if (!Array.isArray(rawQuestions) || !rawQuestions.length) throw new Error("Questions JSON must be a non-empty array.");
-    const ids = new Set();
-    rawQuestions.forEach((question, index) => {
-      if (!question.id || ids.has(question.id)) throw new Error(`Question ${index + 1} needs a unique id.`);
-      ids.add(question.id);
-      if (!question.text || !Array.isArray(question.options) || question.options.length < 2) throw new Error(`Question ${index + 1} is incomplete.`);
-      if (!Number.isInteger(question.correctIndex) || question.correctIndex < 0 || question.correctIndex >= question.options.length) throw new Error(`Question ${index + 1} has an invalid correctIndex.`);
-    });
-    const publicQuestions = rawQuestions.map(({ id, text, options, marks = 1 }) => ({ id, text, options, marks: Number(marks) }));
-    const correctAnswers = Object.fromEntries(rawQuestions.map((question) => [question.id, {
-      correctIndex: Number(question.correctIndex),
-      explanation: question.explanation || "",
-      marks: Number(question.marks || 1)
-    }]));
-    const totalMarks = publicQuestions.reduce((sum, question) => sum + question.marks, 0);
-    const testRef = doc(collection(db, "tests"));
-    const keyRef = doc(db, "testKeys", testRef.id);
-    const startDate = new Date(document.getElementById("testStart").value);
-    const endDate = new Date(document.getElementById("testEnd").value);
-    if (!(startDate < endDate)) throw new Error("End time must be later than start time.");
-    const batch = writeBatch(db);
-    batch.set(testRef, {
-      title: document.getElementById("testName").value.trim(),
-      course: document.getElementById("testCourse").value,
-      subject: document.getElementById("testSubject").value.trim(),
-      durationMinutes: Number(document.getElementById("testDuration").value),
-      startAt: Timestamp.fromDate(startDate),
-      endAt: Timestamp.fromDate(endDate),
-      questions: publicQuestions,
-      totalMarks,
-      published: document.getElementById("testPublished").checked,
-      questionPdfUrl: safeExternalUrl(document.getElementById("questionPdfUrl").value),
-      solutionPdfUrl: safeExternalUrl(document.getElementById("solutionPdfUrl").value),
-      createdBy: session.user.uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    });
-    batch.set(keyRef, { testId: testRef.id, correctAnswers, createdBy: session.user.uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-    await batch.commit();
-    event.currentTarget.reset();
-    setStatus(status, "Test created securely. Correct answers are in testKeys.", "success");
-    await loadTests();
-  } catch (error) {
-    console.error(error);
-    setStatus(status, error.message || "Test creation failed.", "error");
-  }
-});
-
-async function loadTests() {
-  const container = document.getElementById("adminTestList");
-  const snapshot = await getDocs(collection(db, "tests"));
-  const tests = snapshot.docs.map((item) => ({ id: item.id, ...item.data() })).sort((a, b) => (b.startAt?.toMillis?.() || 0) - (a.startAt?.toMillis?.() || 0));
-  if (!tests.length) return renderEmpty(container, "No tests", "Created tests appear here.");
-  container.innerHTML = tests.map((test) => `<article class="list-item"><div class="list-item-main"><div><span class="badge ${test.published ? "badge-success" : ""}">${test.published ? "published" : "draft"}</span><span class="pill">${escapeHtml(test.course)}</span></div><strong>${escapeHtml(test.title)}</strong><p>${escapeHtml(test.subject)} · ${test.totalMarks} marks</p><small>${formatDateTime(test.startAt)}</small></div><div class="list-item-actions"><button class="button button-secondary button-small" data-toggle-test="${test.id}" data-published="${test.published === true}">${test.published ? "Unpublish" : "Publish"}</button><button class="button button-danger button-small" data-delete-test="${test.id}">Delete</button></div></article>`).join("");
-  container.querySelectorAll("[data-toggle-test]").forEach((button) => button.addEventListener("click", async () => {
-    await updateDoc(doc(db, "tests", button.dataset.toggleTest), { published: button.dataset.published !== "true", updatedAt: serverTimestamp() });
-    await loadTests();
-  }));
-  container.querySelectorAll("[data-delete-test]").forEach((button) => button.addEventListener("click", async () => {
-    if (!confirm("Delete this test and its answer key? Existing attempts are retained for audit.")) return;
-    const batch = writeBatch(db);
-    batch.delete(doc(db, "tests", button.dataset.deleteTest));
-    batch.delete(doc(db, "testKeys", button.dataset.deleteTest));
-    await batch.commit();
-    await loadTests();
-  }));
-}
-
-// Grading
-
-document.getElementById("refreshAttempts").addEventListener("click", loadAttempts);
-async function loadAttempts() {
-  const container = document.getElementById("attemptList");
-  const snapshot = await getDocs(collection(db, "testAttempts"));
-  const attempts = snapshot.docs.map((item) => ({ id: item.id, ...item.data() })).filter((item) => item.status === "submitted").sort((a, b) => (b.submittedAt?.toMillis?.() || 0) - (a.submittedAt?.toMillis?.() || 0));
-  if (!attempts.length) return renderEmpty(container, "No ungraded attempts", "Submitted attempts appear here.");
-  container.innerHTML = attempts.map((attempt) => `<article class="list-item"><div class="list-item-main"><strong>${escapeHtml(attempt.userLoginId || attempt.userUid)}</strong><p>Test: ${escapeHtml(attempt.testId)} · ${escapeHtml(attempt.course)}</p><small>${formatDateTime(attempt.submittedAt)}</small></div><button class="button button-small" data-grade-attempt="${attempt.id}">Grade</button></article>`).join("");
-  container.querySelectorAll("[data-grade-attempt]").forEach((button) => button.addEventListener("click", async () => {
-    setBusy(button, true, "Grading…");
-    try {
-      await gradeAttempt(button.dataset.gradeAttempt);
-      showToast("Attempt graded.", "success");
-      await loadAttempts();
-    } catch (error) {
-      console.error(error);
-      showToast(error.message || "Grading failed.", "error");
-      setBusy(button, false);
-    }
-  }));
-}
-
-async function gradeAttempt(attemptId) {
-  const attemptRef = doc(db, "testAttempts", attemptId);
-  const attemptSnapshot = await getDoc(attemptRef);
-  if (!attemptSnapshot.exists()) throw new Error("Attempt not found.");
-  const attempt = attemptSnapshot.data();
-  const [testSnapshot, keySnapshot] = await Promise.all([
-    getDoc(doc(db, "tests", attempt.testId)),
-    getDoc(doc(db, "testKeys", attempt.testId))
-  ]);
-  if (!testSnapshot.exists() || !keySnapshot.exists()) throw new Error("Test or answer key missing.");
-  const test = testSnapshot.data();
-  const keys = keySnapshot.data().correctAnswers || {};
-  let score = 0;
-  const analysis = (test.questions || []).map((question) => {
-    const selectedIndex = attempt.responses?.[question.id] ?? null;
-    const key = keys[question.id] || {};
-    const correct = selectedIndex === key.correctIndex;
-    if (correct) score += Number(key.marks || question.marks || 1);
-    return {
-      questionId: question.id,
-      text: question.text,
-      selectedIndex,
-      selectedText: selectedIndex === null ? "Not answered" : question.options?.[selectedIndex] ?? "Unknown option",
-      correctIndex: key.correctIndex,
-      correctText: question.options?.[key.correctIndex] ?? "",
-      correct,
-      marksAwarded: correct ? Number(key.marks || question.marks || 1) : 0,
-      explanation: key.explanation || ""
-    };
-  });
-  const totalMarks = Number(test.totalMarks || 0);
-  await updateDoc(attemptRef, {
-    status: "graded",
-    score,
-    totalMarks,
-    percentage: totalMarks ? (score / totalMarks) * 100 : 0,
-    analysis,
-    gradedBy: session.user.uid,
-    gradedAt: serverTimestamp(),
-    updatedAt: serverTimestamp()
-  });
-}
-
 // Referrals
 
 document.getElementById("refreshReferrals").addEventListener("click", loadReferrals);
@@ -516,8 +369,12 @@ userForm.addEventListener("submit", async (event) => {
   try {
     const result = await adminUserRequest("create", {
       name: document.getElementById("userName").value.trim(),
+      phone: document.getElementById("userPhone").value.trim(),
+      contactEmail: document.getElementById("userEmail").value.trim(),
       role: userRole.value,
-      course: userCourse.value
+      course: userCourse.value,
+      paymentPaid: document.getElementById("userPaymentPaid").value === "true",
+      paymentAmount: document.getElementById("userPaymentAmount").value.trim()
     });
     userForm.reset();
     syncUserCourseOptions();
@@ -538,7 +395,15 @@ async function loadUsers() {
   const snapshot = await getDocs(collection(db, "users"));
   const users = snapshot.docs.map((item) => ({ uid: item.id, ...item.data() })).sort((a, b) => String(a.loginId).localeCompare(String(b.loginId), undefined, { numeric: true }));
   if (!users.length) return renderEmpty(container, "No user profiles", "Create the first student account above.");
-  container.innerHTML = users.map((user) => `<article class="list-item"><div class="list-item-main"><div><span class="badge ${user.active && !user.suspended ? "badge-success" : "badge-danger"}">${user.active && !user.suspended ? "active" : "suspended"}</span><span class="pill">${escapeHtml(user.role)}</span></div><strong>${escapeHtml(user.loginId || user.uid)}</strong><p>${escapeHtml(user.name || "Unnamed")} · ${escapeHtml(courseDisplay(user.course))}</p><small>Firebase UID: ${escapeHtml(user.uid)}</small></div><div class="list-item-actions">${user.role === "student" ? `<button class="button button-secondary button-small" data-issue-code="${user.uid}">Issue referral code</button>` : ""}<button class="button button-secondary button-small" data-reset-user="${user.uid}" data-user-login="${escapeHtml(user.loginId || user.uid)}">Reset password</button>${user.uid !== session.user.uid ? `<button class="button ${user.suspended ? "button-success" : "button-danger"} button-small" data-toggle-user="${user.uid}" data-suspended="${user.suspended === true}">${user.suspended ? "Unsuspend" : "Suspend"}</button>` : ""}</div></article>`).join("");
+  container.innerHTML = users.map((user) => {
+    const isPaid = user.paymentPaid === true;
+    const paidLabel = isPaid ? (user.paymentAmount ? `paid · ₹${escapeHtml(user.paymentAmount)}` : "paid") : "unpaid";
+    const contactParts = [];
+    if (user.phone) contactParts.push(`Phone: ${escapeHtml(user.phone)}`);
+    if (user.contactEmail) contactParts.push(`Email: ${escapeHtml(user.contactEmail)}`);
+    const contactLine = contactParts.length ? `<small style="display:block; margin-top:2px;">${contactParts.join(" · ")}</small>` : "";
+    return `<article class="list-item"><div class="list-item-main"><div><span class="badge ${user.active && !user.suspended ? "badge-success" : "badge-danger"}">${user.active && !user.suspended ? "active" : "suspended"}</span><span class="pill">${escapeHtml(user.role)}</span>${user.role === "student" ? `<span class="badge ${isPaid ? "badge-success" : "badge-warning"}">${paidLabel}</span>` : ""}</div><strong>${escapeHtml(user.loginId || user.uid)}</strong><p>${escapeHtml(user.name || "Unnamed")} · ${escapeHtml(courseDisplay(user.course))}</p>${contactLine}<small>Firebase UID: ${escapeHtml(user.uid)}</small></div><div class="list-item-actions">${user.role === "student" ? `<button class="button button-secondary button-small" data-toggle-payment="${user.uid}" data-paid="${isPaid}">${isPaid ? "Mark unpaid" : "Mark paid"}</button><button class="button button-secondary button-small" data-issue-code="${user.uid}">Issue referral code</button>` : ""}<button class="button button-secondary button-small" data-reset-user="${user.uid}" data-user-login="${escapeHtml(user.loginId || user.uid)}">Reset password</button>${user.uid !== session.user.uid ? `<button class="button ${user.suspended ? "button-success" : "button-danger"} button-small" data-toggle-user="${user.uid}" data-suspended="${user.suspended === true}">${user.suspended ? "Unsuspend" : "Suspend"}</button><button class="button button-danger button-small" data-delete-user="${user.uid}" data-user-login="${escapeHtml(user.loginId || user.uid)}">Remove</button>` : ""}</div></article>`;
+  }).join("");
 
   container.querySelectorAll("[data-issue-code]").forEach((button) => button.addEventListener("click", async () => {
     setBusy(button, true, "Issuing…");
@@ -591,6 +456,33 @@ async function loadUsers() {
       setBusy(button, false);
     }
   }));
+
+  container.querySelectorAll("[data-toggle-payment]").forEach((button) => button.addEventListener("click", async () => {
+    const nextPaid = button.dataset.paid !== "true";
+    setBusy(button, true, "Saving…");
+    try {
+      await adminUserRequest("setPayment", { uid: button.dataset.togglePayment, paymentPaid: nextPaid });
+      showToast(nextPaid ? "Marked as paid." : "Marked as unpaid.", "success");
+      await loadUsers();
+    } catch (error) {
+      showToast(error.message || "Payment update failed.", "error");
+      setBusy(button, false);
+    }
+  }));
+
+  container.querySelectorAll("[data-delete-user]").forEach((button) => button.addEventListener("click", async () => {
+    const label = button.dataset.userLogin || button.dataset.deleteUser;
+    if (!confirm(`Permanently remove user "${label}"? This deletes their login account and profile and cannot be undone.`)) return;
+    setBusy(button, true, "Removing…");
+    try {
+      await adminUserRequest("delete", { uid: button.dataset.deleteUser });
+      showToast("User removed permanently.", "success");
+      await loadUsers();
+    } catch (error) {
+      showToast(error.message || "User removal failed.", "error");
+      setBusy(button, false);
+    }
+  }));
 }
 
 // Settings
@@ -628,8 +520,6 @@ document.getElementById("settingsForm").addEventListener("submit", async (event)
 await Promise.allSettled([
   loadNotifications(),
   loadAnnouncements(),
-  loadTests(),
-  loadAttempts(),
   loadReferrals(),
   loadUsers(),
   loadSettings()

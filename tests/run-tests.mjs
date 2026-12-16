@@ -479,7 +479,7 @@ await test("cloudflare continuous stream: open Range forwards bytes=0- unclamped
   const cfSubj = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/subject.js"), "utf-8");
   assert.ok(cfSubj.includes("Streaming continuously via Cloudflare Edge."));
   const cfSw = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/sw.js"), "utf-8");
-  assert.ok(cfSw.includes("pirated-web-shell-v8.10.1"));
+  assert.ok(cfSw.includes("pirated-web-shell-v8.11.0"));
   assert.ok(cfSubj.includes("Reconnecting to faster Google Drive route"));
   const cfSubjHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/subject.html"), "utf-8");
   assert.ok(cfSubjHtml.includes('preload="auto"'));
@@ -552,6 +552,35 @@ await test("cloudflare features: scan captures videoMediaMetadata, 0.5x default 
   const subjIds = new Set([...subjHtml.matchAll(/id=["']([^"']+)["']/g)].map((m) => m[1]));
   for (const m of subjJs.matchAll(/document\.getElementById\(["']([^"']+)["']\)/g)) {
     assert.ok(subjIds.has(m[1]), `Missing id="${m[1]}" in CLOUDFLARE-WEB/public/subject.html`);
+  }
+});
+
+
+await test("cloudflare admin v8.11.0: tests/grading removed, phone/email/payment/delete wired", () => {
+  const adminHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/admin.html"), "utf-8");
+  const adminJs = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/admin.js"), "utf-8");
+  const dashHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/dashboard.html"), "utf-8");
+  const classesJs = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/classes.js"), "utf-8");
+  const usersFn = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/admin/users.js"), "utf-8");
+
+  assert.equal(adminHtml.includes('data-admin-tab="tests"'), false);
+  assert.equal(adminHtml.includes('data-admin-tab="grading"'), false);
+  assert.equal(dashHtml.includes("/tests.html"), false);
+  assert.equal(classesJs.includes("/tests.html"), false);
+  assert.ok(adminHtml.includes('id="userPhone"'));
+  assert.ok(adminHtml.includes('id="userEmail"'));
+  assert.ok(adminHtml.includes('id="userPaymentPaid"'));
+  assert.ok(adminHtml.includes('id="userPaymentAmount"'));
+  assert.ok(adminJs.includes('data-delete-user'));
+  assert.ok(adminJs.includes('data-toggle-payment'));
+  assert.ok(usersFn.includes('action === "delete"'));
+  assert.ok(usersFn.includes('action === "setPayment"'));
+  assert.ok(usersFn.includes('paymentPaid'));
+  assert.ok(usersFn.includes('contactEmail'));
+
+  const adminIds = new Set([...adminHtml.matchAll(/id=["']([^"']+)["']/g)].map((m) => m[1]));
+  for (const m of adminJs.matchAll(/document\.getElementById\(["']([^"']+)["']\)/g)) {
+    assert.ok(adminIds.has(m[1]), `Missing id="${m[1]}" in CLOUDFLARE-WEB/public/admin.html`);
   }
 });
 

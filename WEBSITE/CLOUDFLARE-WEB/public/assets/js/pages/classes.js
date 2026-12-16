@@ -51,13 +51,6 @@ function renderRoot(items) {
       </a>`;
   });
 
-  cards.push(`
-    <a class="action-card action-card-system" href="/tests.html" aria-label="Open online tests">
-      <span class="action-symbol action-symbol-wide">TEST</span>
-      <span class="action-copy"><strong>Online Tests</strong><small>Open live tests, attempts, and published results</small></span>
-      <span class="action-arrow">→</span>
-    </a>`);
-
   folderGrid.innerHTML = cards.join("");
 }
 

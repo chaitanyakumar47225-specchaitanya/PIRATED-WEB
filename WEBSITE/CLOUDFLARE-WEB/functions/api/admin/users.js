@@ -101,6 +101,20 @@ async function firestorePatch(projectId, accessToken, docPath, obj, updateMask =
   return data;
 }
 
+async function firestoreDelete(projectId, accessToken, docPath) {
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/${docPath}`;
+  const res = await fetch(url, {
+    method: "DELETE",
+    headers: { authorization: `Bearer ${accessToken}` }
+  });
+  if (res.status === 404) return true;
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error?.message || `Firestore delete error (${res.status})`);
+  }
+  return true;
+}
+
 async function identityToolkitCall(projectId, accessToken, endpoint, payload) {
   const url = `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/${endpoint}`;
   const res = await fetch(url, {
@@ -163,7 +177,15 @@ export async function onRequest(context) {
     const { action } = body || {};
 
     if (action === "create") {
-      const { name, role = "student", course = "11_pcm" } = body;
+      const {
+        name,
+        role = "student",
+        course = "11_pcm",
+        phone = "",
+        contactEmail = "",
+        paymentPaid = false,
+        paymentAmount = ""
+      } = body;
       if (role === "admin") {
         return jsonResponse(
           { error: "Administrator accounts cannot be created via API. Provision them directly in Firebase Console." },
@@ -173,6 +195,12 @@ export async function onRequest(context) {
       if (!name || String(name).trim().length < 2) {
         return jsonResponse({ error: "Name must be at least 2 characters" }, 400);
       }
+
+      const cleanName = String(name).trim();
+      const cleanPhone = String(phone || "").trim().slice(0, 30);
+      const cleanContactEmail = String(contactEmail || "").trim().slice(0, 120);
+      const isPaid = Boolean(paymentPaid);
+      const cleanPaymentAmount = String(paymentAmount ?? "").trim().slice(0, 20);
 
       let loginId;
       for (let counter = 0; counter < 10; counter++) {
@@ -187,7 +215,7 @@ export async function onRequest(context) {
       const created = await identityToolkitCall(projectId, accessToken, "accounts", {
         email,
         password: temporaryPassword,
-        displayName: String(name).trim()
+        displayName: cleanName
       });
       const uid = created.localId;
       const now = new Date();
@@ -196,7 +224,11 @@ export async function onRequest(context) {
         uid,
         loginId,
         email,
-        name: String(name).trim(),
+        name: cleanName,
+        phone: cleanPhone,
+        contactEmail: cleanContactEmail,
+        paymentPaid: isPaid,
+        paymentAmount: cleanPaymentAmount,
         role: "student",
         course,
         active: true,
@@ -209,7 +241,7 @@ export async function onRequest(context) {
       await firestorePatch(projectId, accessToken, `directory/${encodeURIComponent(loginId)}`, {
         uid,
         loginId,
-        name: String(name).trim(),
+        name: cleanName,
         role: "student",
         course,
         active: true,
@@ -218,7 +250,17 @@ export async function onRequest(context) {
 
       return jsonResponse({
         ok: true,
-        credentials: { loginId, temporaryPassword, name: String(name).trim(), role: "student", course }
+        credentials: {
+          loginId,
+          temporaryPassword,
+          name: cleanName,
+          phone: cleanPhone,
+          contactEmail: cleanContactEmail,
+          paymentPaid: isPaid,
+          paymentAmount: cleanPaymentAmount,
+          role: "student",
+          course
+        }
       });
     }
 
@@ -280,6 +322,52 @@ export async function onRequest(context) {
         ).catch(() => {});
       }
       return jsonResponse({ ok: true });
+    }
+
+    if (action === "setPayment") {
+      const { uid, paymentPaid, paymentAmount } = body;
+      if (!uid) return jsonResponse({ error: "Target UID required" }, 400);
+      const userData = await firestoreGet(projectId, accessToken, `users/${encodeURIComponent(uid)}`);
+      if (!userData) return jsonResponse({ error: "User not found" }, 404);
+
+      const patchData = {
+        paymentPaid: Boolean(paymentPaid),
+        updatedAt: new Date()
+      };
+      const mask = ["paymentPaid", "updatedAt"];
+      if (paymentAmount !== undefined) {
+        patchData.paymentAmount = String(paymentAmount ?? "").trim().slice(0, 20);
+        mask.push("paymentAmount");
+      }
+      await firestorePatch(projectId, accessToken, `users/${encodeURIComponent(uid)}`, patchData, mask);
+      return jsonResponse({ ok: true });
+    }
+
+    if (action === "delete") {
+      const { uid } = body;
+      if (!uid) return jsonResponse({ error: "Target UID required" }, 400);
+      if (uid === decodedUser.uid) {
+        return jsonResponse({ error: "You cannot delete your own administrator account" }, 400);
+      }
+      const userData = await firestoreGet(projectId, accessToken, `users/${encodeURIComponent(uid)}`);
+      if (userData?.role === "admin") {
+        return jsonResponse({ error: "Administrator accounts cannot be deleted via API" }, 403);
+      }
+
+      try {
+        await identityToolkitCall(projectId, accessToken, "accounts:delete", { localId: uid });
+      } catch (authErr) {
+        if (!String(authErr.message || "").includes("USER_NOT_FOUND")) {
+          throw authErr;
+        }
+      }
+
+      await firestoreDelete(projectId, accessToken, `users/${encodeURIComponent(uid)}/private/referral`).catch(() => {});
+      await firestoreDelete(projectId, accessToken, `users/${encodeURIComponent(uid)}`);
+      if (userData?.loginId) {
+        await firestoreDelete(projectId, accessToken, `directory/${encodeURIComponent(userData.loginId)}`).catch(() => {});
+      }
+      return jsonResponse({ ok: true, deletedUid: uid });
     }
 
     return jsonResponse({ error: `Unknown action: ${action}` }, 400);
