@@ -1,9 +1,22 @@
 node_modules/
+
+# Environment & local secret files (NEVER commit real secrets)
+.env
+.env.*
+!.env.example
+.dev.vars
+*.pem
+*.key
+*service-account*.json
+awesome-f9dcf-*.json
+
+# Block arbitrary JSON keys while allowing project config
 *.json
 !package.json
 !package-lock.json
 !WEBSITE/NETLIFY-WEB/manifest.webmanifest
 !WEBSITE/CLOUDFLARE-WEB/public/manifest.webmanifest
+
 .netlify/
 .wrangler/
 .DS_Store
