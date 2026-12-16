@@ -317,14 +317,53 @@ async function fallbackToProxyStream(file, requestId, message = "Streaming conti
     viewerStatus.textContent = attempt > 0
       ? `${message} (Reconnected #${attempt})`
       : message;
-    void viewerVideo.play().catch((playErr) => {
-      if (requestId !== viewerRequestId || viewerModal.hidden) return;
-      updatePlayPauseIcon();
-      if (customPlayerBar) customPlayerBar.classList.remove("controls-hidden");
-      if (playErr?.name === "NotAllowedError") {
-        viewerStatus.textContent = "Ready — tap ▶ Play to start (browser blocked autoplay).";
+    // Pre-buffer 6s ahead on desktop/mobile so 1 Mb/s streams play smoothly without 2s/1s stutter
+    let userPausedManually = false;
+    const onManualPause = () => { userPausedManually = true; };
+    const onManualPlay = () => { userPausedManually = false; };
+    viewerVideo.addEventListener("pause", onManualPause, { once: true });
+    viewerVideo.addEventListener("play", onManualPlay, { once: true });
+
+    const bufferedAheadSeconds = () => {
+      const cur = Number(viewerVideo.currentTime || 0);
+      const b = viewerVideo.buffered;
+      if (!b || !b.length) return 0;
+      for (let i = 0; i < b.length; i += 1) {
+        if (cur >= b.start(i) - 0.5 && cur <= b.end(i)) {
+          return Math.max(0, b.end(i) - cur);
+        }
       }
-    });
+      return 0;
+    };
+
+    const startWhenBuffered = () => {
+      if (requestId !== viewerRequestId || viewerModal.hidden || userPausedManually) return;
+      const ahead = bufferedAheadSeconds();
+      const dur = Number(viewerVideo.duration || 0);
+      const nearEnd = dur > 0 && (dur - Number(viewerVideo.currentTime || 0)) < 6;
+      if (ahead >= 6 || nearEnd || viewerVideo.readyState >= 4) {
+        viewerStatus.textContent = attempt > 0
+          ? `${message} (Reconnected #${attempt})`
+          : message;
+        void viewerVideo.play().catch((playErr) => {
+          if (requestId !== viewerRequestId || viewerModal.hidden) return;
+          updatePlayPauseIcon();
+          if (customPlayerBar) customPlayerBar.classList.remove("controls-hidden");
+          if (playErr?.name === "NotAllowedError") {
+            viewerStatus.textContent = "Ready — tap ▶ Play to start (browser blocked autoplay).";
+          }
+        });
+        return;
+      }
+      viewerStatus.textContent = `Buffering smooth playback (${ahead.toFixed(1)}s / 6s ready)…`;
+      setTimeout(startWhenBuffered, 350);
+    };
+
+    const onCanPlayBuffer = () => {
+      if (requestId !== viewerRequestId || viewerModal.hidden) return;
+      startWhenBuffered();
+    };
+    viewerVideo.addEventListener("loadeddata", onCanPlayBuffer, { once: true });
 
     if (attempt < MAX_STARTUP_RETRIES) {
       streamStartupTimer = setTimeout(() => {
