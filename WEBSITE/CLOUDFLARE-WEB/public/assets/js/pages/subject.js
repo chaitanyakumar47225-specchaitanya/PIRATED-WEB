@@ -259,7 +259,7 @@ async function releaseCurrentVideoState() {
 }
 
 let streamStartupTimer = null;
-const STREAM_STARTUP_TIMEOUT_MS = 10_000;
+const STREAM_STARTUP_TIMEOUT_MS = 35_000;
 const MAX_STARTUP_RETRIES = 2;
 
 function clearStreamStartupTimer() {
@@ -322,7 +322,7 @@ async function fallbackToProxyStream(file, requestId, message = "Streaming conti
     if (attempt < MAX_STARTUP_RETRIES) {
       streamStartupTimer = setTimeout(() => {
         if (requestId !== viewerRequestId || viewerModal.hidden) return;
-        if (viewerVideo.readyState >= 2) {
+        if (viewerVideo.readyState >= 2 || (viewerVideo.buffered && viewerVideo.buffered.length > 0)) {
           clearStreamStartupTimer();
           return;
         }
@@ -988,9 +988,14 @@ videoDismissCompleteBtn?.addEventListener("click", () => {
 });
 viewerVideo.addEventListener("ended", () => void handleVideoEnded());
 viewerVideo.addEventListener("error", () => {
+  if (viewerModal.hidden || !viewerVideo.getAttribute("src")) return;
+  const mediaErr = viewerVideo.error;
+  const codeMsg = mediaErr ? ` (code ${mediaErr.code})` : "";
+  viewerStatus.textContent = `Video stream error${codeMsg}. Retrying or check network…`;
   const state = activeVideoState;
-  if (!state || viewerModal.hidden) return;
-  void fallbackToProxyStream(state.file, state.requestId, "Smart cache encountered an error — switched to Adaptive Player.");
+  if (state) {
+    void fallbackToProxyStream(state.file, state.requestId, "Reconnecting stream…");
+  }
 });
 
 // Mobile Touch Gestures & Screen Lock

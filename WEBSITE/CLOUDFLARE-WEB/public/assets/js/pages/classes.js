@@ -48,7 +48,13 @@ function renderRoot(items) {
     return;
   }
 
-  children = children.sort((a, b) => {
+  const seenKeys = new Set();
+  children = children.filter((item) => {
+    const key = `${item.itemType || "file"}::${String(item.name || "").trim().toLowerCase()}`;
+    if (seenKeys.has(key)) return false;
+    seenKeys.add(key);
+    return true;
+  }).sort((a, b) => {
     const typeOrder = (a.itemType === "folder" ? 0 : 1) - (b.itemType === "folder" ? 0 : 1);
     return typeOrder || naturalCompare(a.name, b.name);
   });

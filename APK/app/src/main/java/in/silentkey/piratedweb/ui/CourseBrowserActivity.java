@@ -238,6 +238,16 @@ public class CourseBrowserActivity extends AppCompatActivity {
             }
         }
 
+        Set<String> seenKeys = new HashSet<>();
+        List<DriveItem> uniqueChildren = new ArrayList<>();
+        for (DriveItem item : children) {
+            String key = (item.itemType != null ? item.itemType : "file") + "::" + (item.name != null ? item.name.trim().toLowerCase() : "");
+            if (seenKeys.add(key)) {
+                uniqueChildren.add(item);
+            }
+        }
+        children = uniqueChildren;
+
         Collections.sort(children, (a, b) -> {
             int ta = "folder".equals(a.itemType) ? 0 : 1;
             int tb = "folder".equals(b.itemType) ? 0 : 1;

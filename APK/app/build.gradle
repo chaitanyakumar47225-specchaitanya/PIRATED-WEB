@@ -10,8 +10,8 @@ android {
         applicationId "in.silentkey.piratedweb"
         minSdk 24
         targetSdk 34
-        versionCode 6
-        versionName "8.16.0"
+        versionCode 7
+        versionName "8.16.1"
     }
 
     buildTypes {

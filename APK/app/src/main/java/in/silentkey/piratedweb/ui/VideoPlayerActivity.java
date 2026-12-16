@@ -37,7 +37,7 @@ import in.silentkey.piratedweb.R;
 
 public class VideoPlayerActivity extends AppCompatActivity {
 
-    private static final float[] UI_SPEEDS = new float[]{0.75f, 1.0f, 1.25f, 1.5f, 2.0f};
+    private static final float[] UI_SPEEDS = new float[]{0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.3f};
 
     private FirebaseAuth mAuth;
     private FirebaseFirestore mDb;
