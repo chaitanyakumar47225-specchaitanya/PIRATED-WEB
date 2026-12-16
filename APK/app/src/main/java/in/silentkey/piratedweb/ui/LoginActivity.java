@@ -15,6 +15,9 @@ import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.FirebaseFirestore;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import in.silentkey.piratedweb.AppConfig;
 import in.silentkey.piratedweb.R;
 
@@ -43,6 +46,7 @@ public class LoginActivity extends AppCompatActivity {
 
         FirebaseUser currentUser = mAuth.getCurrentUser();
         if (currentUser != null) {
+            setBusy(true);
             checkProfileAndProceed(currentUser);
         }
 
@@ -58,40 +62,69 @@ public class LoginActivity extends AppCompatActivity {
             return;
         }
 
-        String email = loginId + "@" + AppConfig.AUTH_EMAIL_DOMAIN;
+        String email = loginId.contains("@") ? loginId : (loginId + "@" + AppConfig.AUTH_EMAIL_DOMAIN);
 
         setBusy(true);
+        mStatusText.setText("");
         mAuth.signInWithEmailAndPassword(email, password)
                 .addOnSuccessListener(authResult -> {
                     FirebaseUser user = authResult.getUser();
                     if (user != null) {
                         checkProfileAndProceed(user);
+                    } else {
+                        setBusy(false);
                     }
                 })
                 .addOnFailureListener(e -> {
                     setBusy(false);
-                    mStatusText.setText("Login failed: " + e.getMessage());
-                    Toast.makeText(LoginActivity.this, "Incorrect Login ID or password", Toast.LENGTH_LONG).show();
+                    mStatusText.setText("Incorrect Login ID or password.");
                 });
     }
 
+    @SuppressWarnings("unchecked")
     private void checkProfileAndProceed(FirebaseUser user) {
-        mDb.collection("users").doc(user.getUid()).get()
+        mDb.collection("users").document(user.getUid()).get()
                 .addOnSuccessListener(doc -> {
                     setBusy(false);
                     if (!doc.exists()) {
                         mAuth.signOut();
-                        mStatusText.setText("No Firestore profile exists for this account.");
+                        mStatusText.setText("No profile found for this account.");
                         return;
                     }
+                    Boolean active = doc.getBoolean("active");
+                    Boolean suspended = doc.getBoolean("suspended");
+                    if (Boolean.FALSE.equals(active) || Boolean.TRUE.equals(suspended)) {
+                        mAuth.signOut();
+                        mStatusText.setText("This account is suspended. Contact the administrator.");
+                        return;
+                    }
+
                     String role = doc.getString("role");
-                    String course = doc.getString("course");
+                    String primaryCourse = doc.getString("course");
                     String name = doc.getString("name");
+                    String loginId = doc.getString("loginId");
+
+                    ArrayList<String> courses = new ArrayList<>();
+                    Object rawCourses = doc.get("courses");
+                    if (rawCourses instanceof List) {
+                        for (Object item : (List<?>) rawCourses) {
+                            if (item != null && !String.valueOf(item).trim().isEmpty()) {
+                                courses.add(String.valueOf(item).trim());
+                            }
+                        }
+                    }
+                    if (courses.isEmpty() && primaryCourse != null && !primaryCourse.trim().isEmpty()) {
+                        courses.add(primaryCourse.trim());
+                    }
+                    if (courses.isEmpty()) {
+                        courses.add("11_pcm");
+                    }
 
                     Intent intent = new Intent(LoginActivity.this, DashboardActivity.class);
-                    intent.putExtra("user_name", name);
-                    intent.putExtra("user_role", role);
-                    intent.putExtra("user_course", course);
+                    intent.putExtra("user_name", name != null ? name : loginId);
+                    intent.putExtra("user_login", loginId != null ? loginId : "");
+                    intent.putExtra("user_role", role != null ? role : "student");
+                    intent.putStringArrayListExtra("user_courses", courses);
                     startActivity(intent);
                     finish();
                 })

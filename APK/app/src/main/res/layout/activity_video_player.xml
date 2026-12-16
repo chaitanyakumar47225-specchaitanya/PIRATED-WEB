@@ -5,15 +5,37 @@
     android:background="#000000"
     android:orientation="vertical">
 
-    <TextView
-        android:id="@+id/videoTitleText"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#07111F"
-        android:padding="16dp"
-        android:textColor="#F8FAFC"
-        android:textSize="18sp"
-        android:textStyle="bold" />
+        android:background="@color/bg_dark"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="12dp">
+
+        <Button
+            android:id="@+id/playerBackButton"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:minWidth="0dp"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:text="←"
+            android:textAllCaps="false" />
+
+        <TextView
+            android:id="@+id/videoTitleText"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Loading lecture…"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
     <androidx.media3.ui.PlayerView
         android:id="@+id/playerView"
@@ -22,33 +44,74 @@
         android:layout_weight="1" />
 
     <LinearLayout
+        android:id="@+id/completePromptBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#07111F"
-        android:gravity="center"
+        android:background="#064E3B"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="12dp">
+        android:padding="10dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Finished this lecture? Mark as complete?"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/playerMarkCompleteBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:text="Mark complete"
+            android:textAllCaps="false"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/bg_dark"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="10dp">
 
         <Button
             android:id="@+id/back10Button"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="-10s" />
-
-        <Button
-            android:id="@+id/speedButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp"
-            android:text="1.0x" />
+            android:layout_height="40dp"
+            android:text="-10s"
+            android:textAllCaps="false" />
 
         <Button
             android:id="@+id/forward10Button"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="+10s" />
+            android:layout_height="40dp"
+            android:layout_marginStart="8dp"
+            android:text="+10s"
+            android:textAllCaps="false" />
 
+        <TextView
+            android:id="@+id/playerStatusText"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="10dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Connecting…"
+            android:textColor="@color/text_muted"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/speedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:text="1×"
+            android:textAllCaps="false" />
     </LinearLayout>
 
 </LinearLayout>
