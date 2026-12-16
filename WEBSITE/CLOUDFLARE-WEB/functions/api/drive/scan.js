@@ -45,6 +45,9 @@ async function listAllChildren(folderId, accessToken, subrequestCounter) {
 }
 
 async function resolveCourseFolderId(course, accessToken, env, subrequestCounter) {
+  if (String(course || "").startsWith("folder_")) {
+    return String(course).slice("folder_".length).trim();
+  }
   const envFolderId = course === "11_pcm"
     ? env.DRIVE_CLASS_11_FOLDER_ID
     : env.DRIVE_CLASS_12_FOLDER_ID;

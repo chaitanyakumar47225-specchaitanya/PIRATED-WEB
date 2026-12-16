@@ -3,6 +3,7 @@ package in.silentkey.piratedweb.ui;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -27,6 +28,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -169,10 +172,17 @@ public class CourseBrowserActivity extends AppCompatActivity {
                                 rootItem = item;
                             }
                         }
-                        if (rootItem == null) {
+                        if (allItems.isEmpty()) {
                             emptyText.setText("No synchronised folders found yet. Ask admin to run Drive Sync.");
                             emptyText.setVisibility(View.VISIBLE);
                             return;
+                        }
+                        if (rootItem == null) {
+                            DriveItem synth = new DriveItem();
+                            synth.driveFileId = "__virtual_root__";
+                            synth.name = courseLabel != null && !courseLabel.isEmpty() ? courseLabel : course;
+                            synth.itemType = "course-root";
+                            rootItem = synth;
                         }
                         folderStack.clear();
                         folderStack.push(rootItem);
@@ -193,19 +203,38 @@ public class CourseBrowserActivity extends AppCompatActivity {
         List<String> crumbs = new ArrayList<>();
         for (DriveItem f : folderStack) crumbs.add(f.name);
         Collections.reverse(crumbs);
-        breadcrumbText.setText(String.join(" / ", crumbs));
+        breadcrumbText.setText(TextUtils.join(" / ", crumbs));
 
         List<DriveItem> children = new ArrayList<>();
+        for (DriveItem item : allItems) {
+            if (!"course-root".equals(item.itemType)
+                    && current.driveFileId != null
+                    && current.driveFileId.equals(item.parentFolderId)) {
+                children.add(item);
+            }
+        }
+        // Fallback at root level if course-root driveFileId doesn't match top-level parentFolderId
+        if (children.isEmpty() && folderStack.size() == 1) {
+            Set<String> folderIds = new HashSet<>();
+            for (DriveItem item : allItems) {
+                if ("folder".equals(item.itemType) && item.driveFileId != null) {
+                    folderIds.add(item.driveFileId);
+                }
+            }
+            for (DriveItem item : allItems) {
+                if (!"course-root".equals(item.itemType) && !folderIds.contains(item.parentFolderId)) {
+                    children.add(item);
+                }
+            }
+        }
+
         int videosInFolder = 0;
         int doneInFolder = 0;
-        for (DriveItem item : allItems) {
-            if (current.driveFileId != null && current.driveFileId.equals(item.parentFolderId)) {
-                children.add(item);
-                if (!"folder".equals(item.itemType) && DriveApiClient.isVideoItem(item.name, item.mimeType, item.resourceType)) {
-                    videosInFolder++;
-                    Map<String, Object> rec = progressMap.get(item.driveFileId);
-                    if (rec != null && Boolean.TRUE.equals(rec.get("completed"))) doneInFolder++;
-                }
+        for (DriveItem item : children) {
+            if (!"folder".equals(item.itemType) && DriveApiClient.isVideoItem(item.name, item.mimeType, item.resourceType)) {
+                videosInFolder++;
+                Map<String, Object> rec = progressMap.get(item.driveFileId);
+                if (rec != null && Boolean.TRUE.equals(rec.get("completed"))) doneInFolder++;
             }
         }
 

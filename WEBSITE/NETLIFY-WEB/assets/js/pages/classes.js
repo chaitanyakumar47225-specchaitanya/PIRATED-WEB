@@ -22,26 +22,41 @@ function itemIcon(item) {
 }
 
 function renderRoot(items) {
-  const root = items.find((item) => item.itemType === "course-root");
-  if (!root) {
+  if (!items.length) {
     renderEmpty(folderGrid, "Synchronisation required", "The administrator must run Drive synchronisation again to create the exact folder index.");
     return;
   }
 
-  folderName.textContent = root.name;
-  document.title = `${root.name} | PIRATED WEB`;
+  const root = items.find((item) => item.itemType === "course-root");
+  const displayName = root?.name || session.course;
+  folderName.textContent = displayName;
+  document.title = `${displayName} | PIRATED WEB`;
 
-  const children = items
-    .filter((item) => item.parentFolderId === root.driveFileId)
-    .sort((a, b) => {
-      const typeOrder = (a.itemType === "folder" ? 0 : 1) - (b.itemType === "folder" ? 0 : 1);
-      return typeOrder || naturalCompare(a.name, b.name);
-    });
+  let children = root
+    ? items.filter((item) => item.itemType !== "course-root" && item.parentFolderId === (root?.driveFileId || item.parentFolderId || ""))
+    : [];
+
+  // Fallback if course-root ID did not match children's parentFolderId
+  if (!children.length) {
+    const nonRoot = items.filter((item) => item.itemType !== "course-root");
+    const folderIds = new Set(nonRoot.filter((item) => item.itemType === "folder").map((item) => item.driveFileId));
+    children = nonRoot.filter((item) => !folderIds.has(item.parentFolderId));
+  }
+
+  if (!children.length) {
+    renderEmpty(folderGrid, "Empty course folder", "No subfolders or videos were indexed in this course yet. Run Drive synchronisation in Admin.");
+    return;
+  }
+
+  children = children.sort((a, b) => {
+    const typeOrder = (a.itemType === "folder" ? 0 : 1) - (b.itemType === "folder" ? 0 : 1);
+    return typeOrder || naturalCompare(a.name, b.name);
+  });
 
   const cards = children.map((item) => {
     const href = item.itemType === "folder"
       ? `/subject.html?folder=${encodeURIComponent(item.driveFileId)}`
-      : `/subject.html?folder=${encodeURIComponent(root.driveFileId)}&open=${encodeURIComponent(item.driveFileId)}`;
+      : `/subject.html?folder=${encodeURIComponent((root?.driveFileId || item.parentFolderId || ""))}&open=${encodeURIComponent(item.driveFileId)}`;
     const description = item.itemType === "folder" ? "Open this Drive folder" : "Open this course file";
     return `
       <a class="action-card" href="${href}" aria-label="Open ${escapeHtml(item.name)}">

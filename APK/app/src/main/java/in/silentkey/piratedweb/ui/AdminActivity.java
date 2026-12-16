@@ -44,6 +44,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -204,23 +206,25 @@ public class AdminActivity extends AppCompatActivity {
         if (user == null) return;
         user.getIdToken(false).addOnSuccessListener(res -> executor.execute(() -> {
             try {
-                JSONObject json = DriveApiClient.postJson("/drive/folders", res.getToken(), new JSONObject());
+                JSONObject json = DriveApiClient.getJson("/drive/folders", res.getToken());
                 JSONArray arr = json.optJSONArray("folders");
                 if (arr != null && arr.length() > 0) {
                     List<FolderOption> fresh = new ArrayList<>();
                     for (int i = 0; i < arr.length(); i++) {
                         JSONObject f = arr.getJSONObject(i);
-                        fresh.add(new FolderOption(
-                                f.optString("id", ""),
-                                f.optString("name", "Course"),
-                                f.optString("courseKey", f.optString("id", ""))
-                        ));
+                        String courseId = f.optString("id", "");
+                        String driveFolderId = f.optString("driveFolderId", "");
+                        String name = f.optString("name", courseId);
+                        if (driveFolderId.isEmpty() && courseId.startsWith("folder_")) {
+                            driveFolderId = courseId.substring("folder_".length());
+                        }
+                        fresh.add(new FolderOption(driveFolderId, name, courseId));
                     }
                     runOnUiThread(() -> {
                         availableFolders.clear();
                         availableFolders.addAll(fresh);
                         bindDriveSpinner();
-                        driveSyncStatusText.setText("Loaded " + availableFolders.size() + " root Drive folders.");
+                        driveSyncStatusText.setText("Loaded " + availableFolders.size() + " subfolders from PIRATED root.");
                     });
                 }
             } catch (Exception e) {
@@ -237,19 +241,67 @@ public class AdminActivity extends AppCompatActivity {
         if (user == null) return;
 
         progressBar.setVisibility(View.VISIBLE);
-        driveSyncStatusText.setText("Synchronising " + opt.name + "...");
+        driveSyncStatusText.setText("Scanning Google Drive for " + opt.name + "...");
         user.getIdToken(true).addOnSuccessListener(res -> executor.execute(() -> {
             try {
-                JSONObject payload = new JSONObject();
-                payload.put("course", opt.courseKey);
-                if (!opt.id.isEmpty()) payload.put("folderId", opt.id);
-                JSONObject out = DriveApiClient.postJson("/drive/scan", res.getToken(), payload);
-                int count = out.optInt("count", out.optInt("totalFiles", 0));
-                runOnUiThread(() -> {
-                    progressBar.setVisibility(View.GONE);
-                    driveSyncStatusText.setText("Synced " + opt.name + ": " + count + " files indexed.");
-                    Toast.makeText(this, "Drive sync complete (" + count + " files)", Toast.LENGTH_SHORT).show();
-                });
+                List<Map<String, Object>> allRecords = new ArrayList<>();
+                String cursor = null;
+                boolean done = false;
+                int batchNum = 0;
+
+                while (!done && batchNum < 60) {
+                    batchNum++;
+                    JSONObject payload = new JSONObject();
+                    payload.put("course", opt.courseKey);
+                    if (opt.id != null && !opt.id.isEmpty()) payload.put("folderId", opt.id);
+                    if (opt.name != null && !opt.name.isEmpty()) payload.put("courseName", opt.name);
+                    if (cursor != null && !cursor.isEmpty()) payload.put("cursor", cursor);
+
+                    JSONObject out = DriveApiClient.postJson("/drive/scan", res.getToken(), payload);
+                    JSONArray recs = out.optJSONArray("records");
+                    if (recs != null) {
+                        for (int i = 0; i < recs.length(); i++) {
+                            JSONObject r = recs.getJSONObject(i);
+                            Map<String, Object> docMap = new HashMap<>();
+                            docMap.put("driveFileId", r.optString("driveFileId", ""));
+                            docMap.put("name", r.optString("name", "Untitled"));
+                            docMap.put("itemType", r.optString("itemType", "file"));
+                            docMap.put("mimeType", r.optString("mimeType", ""));
+                            docMap.put("resourceType", r.optString("resourceType", "file"));
+                            docMap.put("size", r.optLong("size", 0L));
+                            docMap.put("durationSeconds", r.optLong("durationSeconds", 0L));
+                            docMap.put("parentFolderId", r.optString("parentFolderId", ""));
+                            docMap.put("course", opt.courseKey);
+                            docMap.put("indexedBy", user.getUid());
+                            docMap.put("indexedAt", FieldValue.serverTimestamp());
+                            JSONArray pathArr = r.optJSONArray("path");
+                            List<String> pathList = new ArrayList<>();
+                            if (pathArr != null) {
+                                for (int j = 0; j < pathArr.length(); j++) {
+                                    pathList.add(pathArr.optString(j, ""));
+                                }
+                            }
+                            docMap.put("path", pathList);
+                            allRecords.add(docMap);
+                        }
+                    }
+                    done = out.optBoolean("done", true);
+                    cursor = out.isNull("nextCursor") ? null : out.optString("nextCursor", null);
+                    final int soFar = allRecords.size();
+                    final int curBatch = batchNum;
+                    runOnUiThread(() -> driveSyncStatusText.setText("Scanned " + soFar + " items (batch " + curBatch + ")..."));
+                }
+
+                if (allRecords.isEmpty()) {
+                    runOnUiThread(() -> {
+                        progressBar.setVisibility(View.GONE);
+                        driveSyncStatusText.setText("No files found inside " + opt.name + ".");
+                    });
+                    return;
+                }
+
+                runOnUiThread(() -> driveSyncStatusText.setText("Saving " + allRecords.size() + " items to Firestore..."));
+                saveScannedRecordsToFirestore(opt.courseKey, opt.name, allRecords);
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     progressBar.setVisibility(View.GONE);
@@ -257,6 +309,61 @@ public class AdminActivity extends AppCompatActivity {
                 });
             }
         }));
+    }
+
+    private void saveScannedRecordsToFirestore(String courseKey, String courseName, List<Map<String, Object>> records) {
+        Set<String> nextDocIds = new HashSet<>();
+        for (Map<String, Object> rec : records) {
+            nextDocIds.add(courseKey + "_" + rec.get("driveFileId"));
+        }
+
+        mDb.collection("courseContent").whereEqualTo("course", courseKey).get().addOnSuccessListener(existingSnap -> {
+            List<WriteBatch> batches = new ArrayList<>();
+            WriteBatch currentBatch = mDb.batch();
+            int ops = 0;
+
+            for (Map<String, Object> rec : records) {
+                String docId = courseKey + "_" + rec.get("driveFileId");
+                currentBatch.set(mDb.collection("courseContent").document(docId), rec);
+                ops++;
+                if (ops >= 400) {
+                    batches.add(currentBatch);
+                    currentBatch = mDb.batch();
+                    ops = 0;
+                }
+            }
+            for (DocumentSnapshot oldDoc : existingSnap.getDocuments()) {
+                if (!nextDocIds.contains(oldDoc.getId())) {
+                    currentBatch.delete(oldDoc.getReference());
+                    ops++;
+                    if (ops >= 400) {
+                        batches.add(currentBatch);
+                        currentBatch = mDb.batch();
+                        ops = 0;
+                    }
+                }
+            }
+            if (ops > 0) batches.add(currentBatch);
+            commitBatchesSequentially(batches, 0, courseName, records.size());
+        }).addOnFailureListener(e -> {
+            progressBar.setVisibility(View.GONE);
+            driveSyncStatusText.setText("Firestore save failed: " + e.getMessage());
+        });
+    }
+
+    private void commitBatchesSequentially(List<WriteBatch> batches, int index, String courseName, int totalCount) {
+        if (index >= batches.size()) {
+            progressBar.setVisibility(View.GONE);
+            driveSyncStatusText.setText("Synced " + courseName + ": " + totalCount + " items saved to Firestore.");
+            Toast.makeText(this, "Drive sync complete (" + totalCount + " items)", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        batches.get(index).commit()
+                .addOnSuccessListener(u -> commitBatchesSequentially(batches, index + 1, courseName, totalCount))
+                .addOnFailureListener(e -> {
+                    progressBar.setVisibility(View.GONE);
+                    driveSyncStatusText.setText("Batch save error: " + e.getMessage());
+                });
     }
 
     @SuppressWarnings("unchecked")

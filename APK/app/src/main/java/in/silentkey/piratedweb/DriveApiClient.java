@@ -15,6 +15,38 @@ public final class DriveApiClient {
 
     private DriveApiClient() {}
 
+    public static JSONObject getJson(String path, String idToken) throws Exception {
+        URL url = new URL(AppConfig.BASE_API_URL + path);
+        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        conn.setRequestMethod("GET");
+        conn.setConnectTimeout(20000);
+        conn.setReadTimeout(30000);
+        conn.setRequestProperty("Accept", "application/json");
+        conn.setRequestProperty("User-Agent", USER_AGENT);
+        if (idToken != null && !idToken.isEmpty()) {
+            conn.setRequestProperty("Authorization", "Bearer " + idToken);
+        }
+
+        int status = conn.getResponseCode();
+        InputStream stream = status >= 200 && status < 300 ? conn.getInputStream() : conn.getErrorStream();
+        StringBuilder sb = new StringBuilder();
+        if (stream != null) {
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    sb.append(line);
+                }
+            }
+        }
+        conn.disconnect();
+
+        JSONObject json = new JSONObject(sb.length() > 0 ? sb.toString() : "{}");
+        if (status < 200 || status >= 300) {
+            throw new Exception(json.optString("error", "API request failed (" + status + ")"));
+        }
+        return json;
+    }
+
     public static JSONObject postJson(String path, String idToken, JSONObject payload) throws Exception {
         URL url = new URL(AppConfig.BASE_API_URL + path);
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();

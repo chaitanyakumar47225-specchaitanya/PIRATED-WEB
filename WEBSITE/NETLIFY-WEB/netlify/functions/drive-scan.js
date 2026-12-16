@@ -63,7 +63,7 @@ async function getAccessToken(clientEmail, privateKey) {
 async function driveQuery(q, accessToken, pageToken = "") {
   const params = new URLSearchParams({
     q,
-    fields: "nextPageToken,files(id,name,mimeType,size,modifiedTime,createdTime)",
+    fields: "nextPageToken,files(id,name,mimeType,size,modifiedTime,createdTime,videoMediaMetadata(durationMillis))",
     pageSize: "1000",
     supportsAllDrives: "true",
     includeItemsFromAllDrives: "true"
@@ -93,6 +93,9 @@ async function listAllChildren(folderId, accessToken) {
 }
 
 async function resolveCourseFolderId(course, accessToken) {
+  if (String(course || "").startsWith("folder_")) {
+    return String(course).slice("folder_".length).trim();
+  }
   const envFolderId = course === "11_pcm"
     ? process.env.DRIVE_CLASS_11_FOLDER_ID
     : process.env.DRIVE_CLASS_12_FOLDER_ID;
@@ -163,7 +166,7 @@ export async function handler(event) {
     return { statusCode: 400, body: JSON.stringify({ error: "Course parameter required" }) };
   }
 
-  const courseName = course === "11_pcm" ? "Class 11 PCM" : "Class 12 PCM";
+  const courseName = String(customCourseName || "").trim() || (course === "11_pcm" ? "Class 11 PCM" : course === "12_pcm" ? "Class 12 PCM" : course);
   const startedAt = Date.now();
 
   try {
@@ -172,7 +175,7 @@ export async function handler(event) {
     let state;
 
     if (!cursor) {
-      const rootFolderId = await resolveCourseFolderId(course, accessToken);
+      const rootFolderId = folderId ? String(folderId).trim() : await resolveCourseFolderId(course, accessToken);
       records.push({
         driveFileId: rootFolderId,
         name: courseName,
@@ -207,6 +210,7 @@ export async function handler(event) {
           mimeType: f.mimeType,
           resourceType: isVideo ? "video" : isPdf ? "pdf" : "file",
           size: Number(f.size || 0),
+          durationSeconds: Number(f.videoMediaMetadata?.durationMillis) > 0 ? Math.round(Number(f.videoMediaMetadata.durationMillis) / 1000) : 0,
           parentFolderId: current.id,
           path: [...current.path, f.name],
           course,
