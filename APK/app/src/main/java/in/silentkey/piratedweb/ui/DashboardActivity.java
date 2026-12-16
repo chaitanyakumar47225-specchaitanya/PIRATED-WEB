@@ -82,6 +82,12 @@ public class DashboardActivity extends AppCompatActivity {
             startActivity(intent);
         });
 
+        Button openAdminBtn = findViewById(R.id.openAdminButton);
+        if ("admin".equals(userRole)) {
+            openAdminBtn.setVisibility(View.VISIBLE);
+            openAdminBtn.setOnClickListener(v -> startActivity(new Intent(this, AdminActivity.class)));
+        }
+
         findViewById(R.id.openAccountButton).setOnClickListener(v -> {
             Intent intent = new Intent(this, AccountActivity.class);
             intent.putExtra("user_name", userName);

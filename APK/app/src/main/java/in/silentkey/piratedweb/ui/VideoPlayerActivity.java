@@ -1,5 +1,6 @@
 package in.silentkey.piratedweb.ui;
 
+import android.content.pm.ActivityInfo;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -9,10 +10,15 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
+import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.PlayerView;
 
 import com.google.firebase.auth.FirebaseAuth;
@@ -42,7 +48,7 @@ public class VideoPlayerActivity extends AppCompatActivity {
     private PlayerView playerView;
     private TextView statusText;
     private LinearLayout completePromptBar;
-    private Button speedBtn;
+    private Button speedBtn, retryBtn;
 
     private String fileId;
     private String fileName;
@@ -50,7 +56,9 @@ public class VideoPlayerActivity extends AppCompatActivity {
     private long knownRawDuration;
     private int speedIndex = 1; // Default UI 1.0x => actual 0.5x
     private boolean isCompleted = false;
+    private boolean isLandscape = false;
     private long resumeRawSeconds = 0;
+    private int streamRetryCount = 0;
 
     private final Runnable progressSaver = new Runnable() {
         @Override
@@ -81,18 +89,31 @@ public class VideoPlayerActivity extends AppCompatActivity {
         statusText = findViewById(R.id.playerStatusText);
         completePromptBar = findViewById(R.id.completePromptBar);
         speedBtn = findViewById(R.id.speedButton);
+        retryBtn = findViewById(R.id.playerRetryButton);
         playerView = findViewById(R.id.playerView);
 
-        player = new ExoPlayer.Builder(this).build();
+        DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
+                .setUserAgent(DriveApiClient.USER_AGENT)
+                .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(25000)
+                .setReadTimeoutMs(30000);
+
+        player = new ExoPlayer.Builder(this)
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(httpFactory))
+                .build();
         playerView.setPlayer(player);
         applyUiSpeed();
 
         player.addListener(new Player.Listener() {
             @Override
             public void onPlaybackStateChanged(int state) {
-                if (state == Player.STATE_READY) {
+                if (state == Player.STATE_BUFFERING) {
+                    statusText.setText("Buffering stream…");
+                } else if (state == Player.STATE_READY) {
+                    retryBtn.setVisibility(View.GONE);
                     applyUiSpeed();
-                    statusText.setText("Streaming · UI " + formatSpeed(UI_SPEEDS[speedIndex]));
+                    long realDurSec = (player.getDuration() > 0 ? player.getDuration() / 1000L : knownRawDuration) * AppConfig.ENCODED_SPEED_MULTIPLIER;
+                    statusText.setText("Playing · " + formatSpeed(UI_SPEEDS[speedIndex]) + (realDurSec > 0 ? " · " + DriveApiClient.formatDuration(realDurSec) : ""));
                     if (resumeRawSeconds > 5 && player.getCurrentPosition() < 2000) {
                         player.seekTo(resumeRawSeconds * 1000L);
                         resumeRawSeconds = 0;
@@ -102,9 +123,34 @@ public class VideoPlayerActivity extends AppCompatActivity {
                     if (!isCompleted) completePromptBar.setVisibility(View.VISIBLE);
                 }
             }
+
+            @Override
+            public void onPlayerError(@NonNull PlaybackException error) {
+                if (streamRetryCount < 1) {
+                    streamRetryCount++;
+                    statusText.setText("Reconnecting stream…");
+                    FirebaseUser u = mAuth.getCurrentUser();
+                    if (u != null) fetchTicketAndPlay(u);
+                } else {
+                    statusText.setText("Playback error: " + error.getMessage());
+                    retryBtn.setVisibility(View.VISIBLE);
+                }
+            }
         });
 
         findViewById(R.id.playerBackButton).setOnClickListener(v -> finish());
+        findViewById(R.id.playerRotateButton).setOnClickListener(v -> {
+            isLandscape = !isLandscape;
+            setRequestedOrientation(isLandscape
+                    ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        });
+        retryBtn.setOnClickListener(v -> {
+            retryBtn.setVisibility(View.GONE);
+            streamRetryCount = 0;
+            FirebaseUser u = mAuth.getCurrentUser();
+            if (u != null) fetchTicketAndPlay(u);
+        });
         findViewById(R.id.playerMarkCompleteBtn).setOnClickListener(v -> {
             isCompleted = true;
             completePromptBar.setVisibility(View.GONE);
@@ -163,12 +209,27 @@ public class VideoPlayerActivity extends AppCompatActivity {
 
     private void fetchTicketAndPlay(FirebaseUser user) {
         statusText.setText("Connecting to Cloudflare stream…");
-        user.getIdToken(false).addOnSuccessListener(tokenRes -> executor.execute(() -> {
+        user.getIdToken(false)
+                .addOnSuccessListener(tokenRes -> startStreamWithToken(tokenRes.getToken()))
+                .addOnFailureListener(e -> startStreamWithToken(""));
+    }
+
+    private void startStreamWithToken(String token) {
+        executor.execute(() -> {
             try {
-                String streamUrl = DriveApiClient.requestSignedUrl(tokenRes.getToken(), fileId, course, "inline");
+                String streamUrl = DriveApiClient.requestSignedUrl(token, fileId, course, "inline");
                 runOnUiThread(() -> {
                     if (player == null) return;
-                    player.setMediaItem(MediaItem.fromUri(streamUrl));
+                    MediaItem.Builder itemBuilder = new MediaItem.Builder().setUri(streamUrl);
+                    String lower = fileName != null ? fileName.toLowerCase() : "";
+                    if (lower.endsWith(".mp4") || lower.endsWith(".m4v")) {
+                        itemBuilder.setMimeType(MimeTypes.VIDEO_MP4);
+                    } else if (lower.endsWith(".webm")) {
+                        itemBuilder.setMimeType(MimeTypes.VIDEO_WEBM);
+                    } else if (lower.endsWith(".mkv")) {
+                        itemBuilder.setMimeType(MimeTypes.VIDEO_MATROSKA);
+                    }
+                    player.setMediaItem(itemBuilder.build());
                     player.prepare();
                     applyUiSpeed();
                     player.play();
@@ -176,10 +237,11 @@ public class VideoPlayerActivity extends AppCompatActivity {
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     statusText.setText("Stream error: " + e.getMessage());
+                    retryBtn.setVisibility(View.VISIBLE);
                     Toast.makeText(this, "Could not start stream: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 });
             }
-        }));
+        });
     }
 
     private void checkCompletionPrompt() {

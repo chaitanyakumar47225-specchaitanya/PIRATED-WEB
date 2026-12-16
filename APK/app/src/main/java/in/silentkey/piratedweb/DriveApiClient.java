@@ -11,25 +11,23 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 public final class DriveApiClient {
+    public static final String USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+
     private DriveApiClient() {}
 
-    public static String requestSignedUrl(String idToken, String fileId, String course, String mode) throws Exception {
-        URL url = new URL(AppConfig.BASE_API_URL + "/drive/ticket");
+    public static JSONObject postJson(String path, String idToken, JSONObject payload) throws Exception {
+        URL url = new URL(AppConfig.BASE_API_URL + path);
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         conn.setRequestMethod("POST");
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(20000);
+        conn.setConnectTimeout(20000);
+        conn.setReadTimeout(30000);
         conn.setDoOutput(true);
         conn.setRequestProperty("Content-Type", "application/json");
         conn.setRequestProperty("Accept", "application/json");
+        conn.setRequestProperty("User-Agent", USER_AGENT);
         if (idToken != null && !idToken.isEmpty()) {
             conn.setRequestProperty("Authorization", "Bearer " + idToken);
         }
-
-        JSONObject payload = new JSONObject();
-        payload.put("fileId", fileId);
-        payload.put("course", course);
-        payload.put("mode", mode);
 
         try (OutputStream os = conn.getOutputStream()) {
             os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
@@ -50,8 +48,18 @@ public final class DriveApiClient {
 
         JSONObject json = new JSONObject(sb.length() > 0 ? sb.toString() : "{}");
         if (status < 200 || status >= 300) {
-            throw new Exception(json.optString("error", "Stream ticket failed (" + status + ")"));
+            throw new Exception(json.optString("error", "API request failed (" + status + ")"));
         }
+        return json;
+    }
+
+    public static String requestSignedUrl(String idToken, String fileId, String course, String mode) throws Exception {
+        JSONObject payload = new JSONObject();
+        payload.put("fileId", fileId);
+        payload.put("course", course);
+        payload.put("mode", mode);
+
+        JSONObject json = postJson("/drive/ticket", idToken, payload);
         String ticketUrl = json.optString("url", json.optString("ticketUrl", ""));
         if (ticketUrl.isEmpty()) {
             throw new Exception("Server returned an empty stream URL.");

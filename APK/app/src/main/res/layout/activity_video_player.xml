@@ -11,7 +11,7 @@
         android:background="@color/bg_dark"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="12dp">
+        android:padding="10dp">
 
         <Button
             android:id="@+id/playerBackButton"
@@ -33,8 +33,18 @@
             android:maxLines="1"
             android:text="Loading lecture…"
             android:textColor="@color/text_primary"
-            android:textSize="15sp"
+            android:textSize="14sp"
             android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/playerRotateButton"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:minWidth="0dp"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:text="⛶"
+            android:textAllCaps="false" />
     </LinearLayout>
 
     <androidx.media3.ui.PlayerView
@@ -89,7 +99,7 @@
             android:id="@+id/forward10Button"
             android:layout_width="wrap_content"
             android:layout_height="40dp"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="6dp"
             android:text="+10s"
             android:textAllCaps="false" />
 
@@ -97,14 +107,23 @@
             android:id="@+id/playerStatusText"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:layout_marginEnd="10dp"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
             android:layout_weight="1"
             android:ellipsize="end"
-            android:maxLines="1"
+            android:maxLines="2"
             android:text="Connecting…"
             android:textColor="@color/text_muted"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/playerRetryButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginEnd="6dp"
+            android:text="Retry"
+            android:textAllCaps="false"
+            android:visibility="gone" />
 
         <Button
             android:id="@+id/speedButton"

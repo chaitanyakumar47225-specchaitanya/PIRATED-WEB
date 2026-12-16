@@ -50,6 +50,19 @@ const videoBack10 = document.getElementById("videoBack10");
 const videoForward10 = document.getElementById("videoForward10");
 const videoSpeed = document.getElementById("videoSpeed");
 const videoTime = document.getElementById("videoTime");
+const customPlayerBar = document.getElementById("customPlayerBar");
+const customSeekBar = document.getElementById("customSeekBar");
+const customBufferedBar = document.getElementById("customBufferedBar");
+const customPlayPauseBtn = document.getElementById("customPlayPauseBtn");
+const customBack10Btn = document.getElementById("customBack10Btn");
+const customFwd10Btn = document.getElementById("customFwd10Btn");
+const customPlayerTime = document.getElementById("customPlayerTime");
+const customMuteBtn = document.getElementById("customMuteBtn");
+const customVolumeBar = document.getElementById("customVolumeBar");
+const customSpeedSelect = document.getElementById("customSpeedSelect");
+const customFullscreenBtn = document.getElementById("customFullscreenBtn");
+let isScrubbingSeekBar = false;
+let playerControlsHideTimer = null;
 const videoQuickControls = document.getElementById("videoQuickControls");
 const videoCacheStatus = document.getElementById("videoCacheStatus");
 const videoCacheLabel = document.getElementById("videoCacheLabel");
@@ -90,9 +103,40 @@ let isPlayerLocked = false;
 let lastSaveProgressTime = 0;
 
 function updateVideoTime() {
-  const realCurrent = (viewerVideo.currentTime || 0) * ENCODED_SPEED_MULTIPLIER;
-  const realDuration = (viewerVideo.duration || 0) * ENCODED_SPEED_MULTIPLIER;
-  videoTime.textContent = `${formatMediaTime(realCurrent)} / ${formatMediaTime(realDuration)}`;
+  const rawCur = viewerVideo.currentTime || 0;
+  const rawDur = viewerVideo.duration || 0;
+  const realCurrent = rawCur * ENCODED_SPEED_MULTIPLIER;
+  const realDuration = rawDur * ENCODED_SPEED_MULTIPLIER;
+  const label = `${formatMediaTime(realCurrent)} / ${formatMediaTime(realDuration)}`;
+  videoTime.textContent = label;
+  if (customPlayerTime) customPlayerTime.textContent = label;
+  if (customSeekBar && !isScrubbingSeekBar && rawDur > 0 && Number.isFinite(rawDur)) {
+    customSeekBar.value = String(Math.round((rawCur / rawDur) * 1000));
+  }
+  if (customBufferedBar && rawDur > 0 && viewerVideo.buffered?.length) {
+    try {
+      const end = viewerVideo.buffered.end(viewerVideo.buffered.length - 1);
+      customBufferedBar.style.width = `${Math.min(100, Math.round((end / rawDur) * 100))}%`;
+    } catch {}
+  }
+}
+
+function updatePlayPauseIcon() {
+  if (!customPlayPauseBtn) return;
+  customPlayPauseBtn.textContent = viewerVideo.paused ? "▶" : "⏸";
+}
+
+function showCustomControlsTemporarily() {
+  if (!customPlayerBar || customPlayerBar.hidden) return;
+  customPlayerBar.classList.remove("controls-hidden");
+  clearTimeout(playerControlsHideTimer);
+  if (!viewerVideo.paused) {
+    playerControlsHideTimer = setTimeout(() => {
+      if (!viewerVideo.paused && !isScrubbingSeekBar) {
+        customPlayerBar.classList.add("controls-hidden");
+      }
+    }, 3000);
+  }
 }
 
 function seekVideo(deltaSeconds) {
@@ -108,11 +152,20 @@ function applyVideoSpeed(uiValue) {
   viewerVideo.defaultPlaybackRate = actualRate;
   viewerVideo.playbackRate = actualRate;
   videoSpeed.value = String(uiRate);
+  if (customSpeedSelect) customSpeedSelect.value = String(uiRate);
 }
 
 function resetVideoControls() {
   applyVideoSpeed(DEFAULT_UI_SPEED);
   videoTime.textContent = "0:00 / 0:00";
+  if (customPlayerTime) customPlayerTime.textContent = "0:00 / 0:00";
+  if (customSeekBar) customSeekBar.value = "0";
+  if (customBufferedBar) customBufferedBar.style.width = "0%";
+  if (customPlayerBar) {
+    customPlayerBar.hidden = true;
+    customPlayerBar.classList.remove("controls-hidden");
+  }
+  updatePlayPauseIcon();
   viewerVideo.hidden = true;
   videoQuickControls.hidden = true;
   if (videoCompletePrompt) videoCompletePrompt.hidden = true;
@@ -257,6 +310,10 @@ async function fallbackToProxyStream(file, requestId, message = "Streaming conti
     applyVideoSpeed(videoSpeed.value || DEFAULT_UI_SPEED);
     viewerVideo.hidden = false;
     videoQuickControls.hidden = false;
+    if (customPlayerBar) {
+      customPlayerBar.hidden = false;
+      showCustomControlsTemporarily();
+    }
     viewerStatus.textContent = attempt > 0
       ? `${message} (Reconnected #${attempt})`
       : message;
@@ -825,7 +882,86 @@ viewerVideo.addEventListener("loadedmetadata", () => {
 });
 viewerVideo.addEventListener("play", () => {
   applyVideoSpeed(videoSpeed.value || DEFAULT_UI_SPEED);
+  updatePlayPauseIcon();
+  showCustomControlsTemporarily();
 });
+viewerVideo.addEventListener("pause", () => {
+  updatePlayPauseIcon();
+  clearTimeout(playerControlsHideTimer);
+  customPlayerBar?.classList.remove("controls-hidden");
+});
+viewerVideo.addEventListener("progress", updateVideoTime);
+
+customPlayPauseBtn?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (viewerVideo.paused) void viewerVideo.play().catch(() => {});
+  else viewerVideo.pause();
+});
+viewerVideo.addEventListener("click", () => {
+  if (isPlayerLocked) return;
+  if (viewerVideo.paused) void viewerVideo.play().catch(() => {});
+  else viewerVideo.pause();
+  showCustomControlsTemporarily();
+});
+customBack10Btn?.addEventListener("click", (e) => { e.stopPropagation(); seekVideo(-10); showCustomControlsTemporarily(); });
+customFwd10Btn?.addEventListener("click", (e) => { e.stopPropagation(); seekVideo(10); showCustomControlsTemporarily(); });
+customSpeedSelect?.addEventListener("change", (e) => { e.stopPropagation(); applyVideoSpeed(customSpeedSelect.value); showCustomControlsTemporarily(); });
+customSeekBar?.addEventListener("input", () => {
+  isScrubbingSeekBar = true;
+  const rawDur = viewerVideo.duration || 0;
+  if (rawDur > 0 && Number.isFinite(rawDur)) {
+    const previewRaw = (Number(customSeekBar.value) / 1000) * rawDur;
+    const label = `${formatMediaTime(previewRaw * ENCODED_SPEED_MULTIPLIER)} / ${formatMediaTime(rawDur * ENCODED_SPEED_MULTIPLIER)}`;
+    videoTime.textContent = label;
+    if (customPlayerTime) customPlayerTime.textContent = label;
+  }
+});
+customSeekBar?.addEventListener("change", () => {
+  const rawDur = viewerVideo.duration || 0;
+  if (rawDur > 0 && Number.isFinite(rawDur)) {
+    viewerVideo.currentTime = (Number(customSeekBar.value) / 1000) * rawDur;
+  }
+  isScrubbingSeekBar = false;
+  updateVideoTime();
+  showCustomControlsTemporarily();
+});
+customMuteBtn?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  viewerVideo.muted = !viewerVideo.muted;
+  customMuteBtn.textContent = viewerVideo.muted || viewerVideo.volume === 0 ? "🔇" : "🔊";
+});
+customVolumeBar?.addEventListener("input", () => {
+  const vol = Number(customVolumeBar.value);
+  viewerVideo.volume = vol;
+  viewerVideo.muted = vol === 0;
+  if (customMuteBtn) customMuteBtn.textContent = vol === 0 ? "🔇" : "🔊";
+});
+customFullscreenBtn?.addEventListener("click", async (e) => {
+  e.stopPropagation();
+  const vc = document.getElementById("videoContainer");
+  if (!vc) return;
+  try {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } else if (vc.requestFullscreen) {
+      await vc.requestFullscreen();
+    } else if (vc.webkitRequestFullscreen) {
+      vc.webkitRequestFullscreen();
+    }
+  } catch (err) {
+    console.warn("Fullscreen toggle failed:", err);
+  }
+});
+document.addEventListener("fullscreenchange", () => {
+  if (customFullscreenBtn) {
+    customFullscreenBtn.textContent = document.fullscreenElement ? "✕" : "⛶";
+  }
+  showCustomControlsTemporarily();
+});
+document.getElementById("videoContainer")?.addEventListener("mousemove", showCustomControlsTemporarily);
+document.getElementById("videoContainer")?.addEventListener("touchstart", showCustomControlsTemporarily, { passive: true });
+customPlayerBar?.addEventListener("click", (e) => e.stopPropagation());
 
 videoMarkCompleteBtn?.addEventListener("click", async () => {
   if (!currentViewingFile) return;

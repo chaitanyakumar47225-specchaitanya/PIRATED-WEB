@@ -12,6 +12,14 @@
         android:orientation="vertical"
         android:padding="28dp">
 
+        <ImageView
+            android:id="@+id/loginLogoImage"
+            android:layout_width="68dp"
+            android:layout_height="68dp"
+            android:layout_marginBottom="16dp"
+            android:contentDescription="PIRATED WEB logo"
+            android:src="@drawable/ic_launcher" />
+
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
