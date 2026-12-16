@@ -317,53 +317,14 @@ async function fallbackToProxyStream(file, requestId, message = "Streaming conti
     viewerStatus.textContent = attempt > 0
       ? `${message} (Reconnected #${attempt})`
       : message;
-    // Pre-buffer 6s ahead on desktop/mobile so 1 Mb/s streams play smoothly without 2s/1s stutter
-    let userPausedManually = false;
-    const onManualPause = () => { userPausedManually = true; };
-    const onManualPlay = () => { userPausedManually = false; };
-    viewerVideo.addEventListener("pause", onManualPause, { once: true });
-    viewerVideo.addEventListener("play", onManualPlay, { once: true });
-
-    const bufferedAheadSeconds = () => {
-      const cur = Number(viewerVideo.currentTime || 0);
-      const b = viewerVideo.buffered;
-      if (!b || !b.length) return 0;
-      for (let i = 0; i < b.length; i += 1) {
-        if (cur >= b.start(i) - 0.5 && cur <= b.end(i)) {
-          return Math.max(0, b.end(i) - cur);
-        }
-      }
-      return 0;
-    };
-
-    const startWhenBuffered = () => {
-      if (requestId !== viewerRequestId || viewerModal.hidden || userPausedManually) return;
-      const ahead = bufferedAheadSeconds();
-      const dur = Number(viewerVideo.duration || 0);
-      const nearEnd = dur > 0 && (dur - Number(viewerVideo.currentTime || 0)) < 6;
-      if (ahead >= 6 || nearEnd || viewerVideo.readyState >= 4) {
-        viewerStatus.textContent = attempt > 0
-          ? `${message} (Reconnected #${attempt})`
-          : message;
-        void viewerVideo.play().catch((playErr) => {
-          if (requestId !== viewerRequestId || viewerModal.hidden) return;
-          updatePlayPauseIcon();
-          if (customPlayerBar) customPlayerBar.classList.remove("controls-hidden");
-          if (playErr?.name === "NotAllowedError") {
-            viewerStatus.textContent = "Ready — tap ▶ Play to start (browser blocked autoplay).";
-          }
-        });
-        return;
-      }
-      viewerStatus.textContent = `Buffering smooth playback (${ahead.toFixed(1)}s / 6s ready)…`;
-      setTimeout(startWhenBuffered, 350);
-    };
-
-    const onCanPlayBuffer = () => {
+    void viewerVideo.play().catch((playErr) => {
       if (requestId !== viewerRequestId || viewerModal.hidden) return;
-      startWhenBuffered();
-    };
-    viewerVideo.addEventListener("loadeddata", onCanPlayBuffer, { once: true });
+      updatePlayPauseIcon();
+      if (customPlayerBar) customPlayerBar.classList.remove("controls-hidden");
+      if (playErr?.name === "NotAllowedError") {
+        viewerStatus.textContent = "Ready — tap ▶ Play to start (browser blocked autoplay).";
+      }
+    });
 
     if (attempt < MAX_STARTUP_RETRIES) {
       streamStartupTimer = setTimeout(() => {
@@ -391,10 +352,96 @@ async function beginSmartPlayback(state) {
   if (state.playbackStarted || state.requestId !== viewerRequestId) return;
   state.playbackStarted = true;
   viewerVideo.src = state.session.virtualUrl;
+  applyVideoSpeed(videoSpeed.value || DEFAULT_UI_SPEED);
   viewerVideo.hidden = false;
   videoQuickControls.hidden = false;
-  viewerStatus.textContent = "Playback started after the first 20% was cached. Next stages continue in background.";
-  await viewerVideo.play().catch(() => {});
+  if (customPlayerBar) {
+    customPlayerBar.hidden = false;
+    showCustomControlsTemporarily();
+  }
+  if (state.resumeRawTime > 2) {
+    const seekTarget = state.resumeRawTime;
+    viewerVideo.addEventListener("loadedmetadata", () => {
+      if (requestIdMatches(state.requestId) && Number.isFinite(viewerVideo.duration) && seekTarget < viewerVideo.duration - 2) {
+        viewerVideo.currentTime = seekTarget;
+      }
+    }, { once: true });
+  }
+  viewerStatus.textContent = "⚡ Smooth Buffer active (3× parallel chunks cached locally).";
+  await viewerVideo.play().catch((playErr) => {
+    updatePlayPauseIcon();
+    if (customPlayerBar) customPlayerBar.classList.remove("controls-hidden");
+    if (playErr?.name === "NotAllowedError") {
+      viewerStatus.textContent = "⚡ Smooth Buffer ready — tap ▶ Play to start.";
+    }
+  });
+}
+
+function requestIdMatches(rid) {
+  return rid === viewerRequestId && !viewerModal.hidden;
+}
+
+async function startSmoothBufferMode(file) {
+  if (!file) return;
+  const resumeRawTime = Number(viewerVideo.currentTime || 0);
+  const requestId = ++viewerRequestId;
+  clearStreamStartupTimer();
+  await releaseCurrentVideoState();
+  if (requestId !== viewerRequestId) return;
+
+  videoPlayerShell.hidden = false;
+  videoCacheStatus.hidden = false;
+  setVideoCacheUi({
+    label: "⚡ Smooth Buffer (3× parallel chunks)",
+    detail: "Initializing local chunk cache…",
+    progress: 2
+  });
+  viewerStatus.textContent = "Starting 3× parallel Smooth Buffer…";
+
+  try {
+    const bridge = await getVideoCacheBridge();
+    if (requestId !== viewerRequestId) return;
+    const cacheSession = await bridge.initializeSession(file);
+    if (requestId !== viewerRequestId) return;
+
+    const siblings = sortedVideosBeside(file);
+    const idx = siblings.findIndex((item) => item.driveFileId === file.driveFileId);
+    const nextFile = idx >= 0 && idx + 1 < siblings.length ? siblings[idx + 1] : null;
+
+    const state = {
+      requestId,
+      file,
+      nextFile,
+      bridge,
+      session: cacheSession,
+      resumeRawTime,
+      playbackStarted: false,
+      cacheDisabled: false,
+      stage2Started: false,
+      stage3Started: false,
+      first40Deleted: false,
+      middle40Deleted: false,
+      finalCacheReleased: false,
+      tasks: {}
+    };
+    activeVideoState = state;
+
+    await startStagePrefetch(state, "first40", cacheSession.plan.initial20, {
+      base: 0,
+      width: 40,
+      label: "⚡ Caching initial chunks (3× parallel)",
+      detail: "Pulling first chunks at 3× speed for stutter-free playback…",
+      doneLabel: "⚡ Smooth Buffer ready",
+      doneDetail: "Playing locally from IndexedDB cache."
+    });
+    if (requestId !== viewerRequestId || state.cacheDisabled) return;
+    await beginSmartPlayback(state);
+  } catch (err) {
+    console.warn("Smooth Buffer fallback to direct stream:", err);
+    videoCacheStatus.hidden = true;
+    showToast("Smooth Buffer unavailable in this browser — using Direct Stream.", "info");
+    await fallbackToProxyStream(file, requestId, "Streaming continuously via Cloudflare Edge.");
+  }
 }
 
 function stagePercent(base, width, completed, total) {
@@ -1054,6 +1101,11 @@ const videoReloadBtn = document.getElementById("videoReloadBtn");
 videoReloadBtn?.addEventListener("click", () => {
   if (!currentViewingFile) return;
   void showViewer(currentViewingFile);
+});
+const videoSmoothBufferBtn = document.getElementById("videoSmoothBufferBtn");
+videoSmoothBufferBtn?.addEventListener("click", () => {
+  if (!currentViewingFile) return;
+  void startSmoothBufferMode(currentViewingFile);
 });
 
 let lastTapTime = 0;

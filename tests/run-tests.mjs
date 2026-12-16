@@ -248,13 +248,13 @@ await test("dom: all getElementById calls across all 5 core pages match HTML IDs
   }
 });
 
-await test("sw & security: network-first JS/CSS, v8.16.3 cache-bust, no Adaptive Player, no exposed secrets", () => {
+await test("sw & security: network-first JS/CSS, v8.16.4 cache-bust, no Adaptive Player, no exposed secrets", () => {
   const sw = fs.readFileSync(path.join(root, "WEBSITE/NETLIFY-WEB/sw.js"), "utf-8");
-  assert.ok(sw.includes("pirated-web-shell-v8.16.3"));
+  assert.ok(sw.includes("pirated-web-shell-v8.16.4"));
   assert.ok(sw.includes('if (["style", "script"].includes(destination)) {\n    event.respondWith(networkFirstPage(event.request));'));
 
   const subjHtml = fs.readFileSync(path.join(root, "WEBSITE/NETLIFY-WEB/subject.html"), "utf-8");
-  assert.ok(subjHtml.includes("subject.js?v=8.16.3"));
+  assert.ok(subjHtml.includes("subject.js?v=8.16.4"));
   assert.equal(subjHtml.includes("modeAdaptiveBtn"), false);
 
   const forbidden = ["WEBSITE/NETLIFY-WEB/admin-setup.html", "WEBSITE/NETLIFY-WEB/assets/js/pages/admin-setup.js", "scripts/bootstrap-admin.mjs"];
@@ -479,7 +479,7 @@ await test("cloudflare continuous stream: open Range forwards bytes=0- unclamped
   const cfSubj = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/subject.js"), "utf-8");
   assert.ok(cfSubj.includes("Streaming continuously via Cloudflare Edge."));
   const cfSw = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/sw.js"), "utf-8");
-  assert.ok(cfSw.includes("pirated-web-shell-v8.16.3"));
+  assert.ok(cfSw.includes("pirated-web-shell-v8.16.4"));
   assert.ok(cfSubj.includes("Reconnecting to faster Google Drive route"));
   const cfSubjHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/subject.html"), "utf-8");
   assert.ok(cfSubjHtml.includes('preload="auto"'));
