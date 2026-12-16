@@ -71,6 +71,16 @@ public class VideoPlayerActivity extends AppCompatActivity {
         }
     };
 
+    private final Runnable clockUpdater = new Runnable() {
+        @Override
+        public void run() {
+            if (player != null && player.getPlaybackState() == Player.STATE_READY) {
+                updateCalibratedStatus();
+            }
+            handler.postDelayed(this, 1000);
+        }
+    };
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -112,8 +122,7 @@ public class VideoPlayerActivity extends AppCompatActivity {
                 } else if (state == Player.STATE_READY) {
                     retryBtn.setVisibility(View.GONE);
                     applyUiSpeed();
-                    long realDurSec = (player.getDuration() > 0 ? player.getDuration() / 1000L : knownRawDuration) * AppConfig.ENCODED_SPEED_MULTIPLIER;
-                    statusText.setText("Playing · " + formatSpeed(UI_SPEEDS[speedIndex]) + (realDurSec > 0 ? " · " + DriveApiClient.formatDuration(realDurSec) : ""));
+                    updateCalibratedStatus();
                     if (resumeRawSeconds > 5 && player.getCurrentPosition() < 2000) {
                         player.seekTo(resumeRawSeconds * 1000L);
                         resumeRawSeconds = 0;
@@ -174,6 +183,7 @@ public class VideoPlayerActivity extends AppCompatActivity {
 
         loadSavedProgressAndStartStream();
         handler.postDelayed(progressSaver, 15000);
+        handler.postDelayed(clockUpdater, 1000);
     }
 
     private String formatSpeed(float uiSpeed) {
@@ -185,6 +195,32 @@ public class VideoPlayerActivity extends AppCompatActivity {
         float actualSpeed = uiSpeed * AppConfig.ACTUAL_SPEED_FACTOR;
         if (player != null) player.setPlaybackSpeed(actualSpeed);
         if (speedBtn != null) speedBtn.setText(formatSpeed(uiSpeed));
+        if (player != null && player.getPlaybackState() == Player.STATE_READY) {
+            updateCalibratedStatus();
+        }
+    }
+
+    private String formatClock(long totalSeconds) {
+        long s = Math.max(0L, totalSeconds);
+        long h = s / 3600L;
+        long m = (s % 3600L) / 60L;
+        long sec = s % 60L;
+        if (h > 0) {
+            return String.format("%d:%02d:%02d", h, m, sec);
+        }
+        return String.format("%d:%02d", m, sec);
+    }
+
+    private void updateCalibratedStatus() {
+        if (player == null || statusText == null) return;
+        long rawCurSec = Math.max(0L, player.getCurrentPosition() / 1000L);
+        long rawDurSec = player.getDuration() > 0 ? (player.getDuration() / 1000L) : knownRawDuration;
+        long realCurSec = rawCurSec * AppConfig.ENCODED_SPEED_MULTIPLIER;
+        long realDurSec = rawDurSec * AppConfig.ENCODED_SPEED_MULTIPLIER;
+        String timeStr = realDurSec > 0
+                ? (formatClock(realCurSec) + " / " + formatClock(realDurSec))
+                : formatClock(realCurSec);
+        statusText.setText((player.isPlaying() ? "Playing" : "Paused") + " · " + formatSpeed(UI_SPEEDS[speedIndex]) + " · " + timeStr);
     }
 
     @SuppressWarnings("unchecked")
@@ -285,6 +321,7 @@ public class VideoPlayerActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         handler.removeCallbacks(progressSaver);
+        handler.removeCallbacks(clockUpdater);
         executor.shutdownNow();
         if (player != null) {
             player.release();

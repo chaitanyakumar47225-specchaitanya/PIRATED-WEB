@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -125,7 +126,7 @@ public class AdminActivity extends AppCompatActivity {
                     String single = d.getString("course");
                     if (single != null) tags.add(single);
                 }
-                r.summaryCourses = String.join(" · ", tags);
+                r.summaryCourses = TextUtils.join(" · ", tags);
                 rows.add(r);
             }
             recyclerView.setAdapter(new UserAdapter(rows));
@@ -189,9 +190,7 @@ public class AdminActivity extends AppCompatActivity {
                 if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Referral Code", code));
                 new AlertDialog.Builder(this)
                         .setTitle("Referral code issued")
-                        .setMessage("Copied to clipboard and now visible in the user's Account:
-
-" + code)
+                        .setMessage("Copied to clipboard and now visible in the user's Account:\n\n" + code)
                         .setPositiveButton("OK", null)
                         .show();
             }).addOnFailureListener(e -> Toast.makeText(this, "Issue failed: " + e.getMessage(), Toast.LENGTH_LONG).show());
