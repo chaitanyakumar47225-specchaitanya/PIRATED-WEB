@@ -1215,23 +1215,83 @@ a:not(.button):not(.action-card):not(.brand):not(.icon-button):not(.back-button)
 
 
 /* Custom 0.5x-calibrated HTML5 Video Player (Inline + Fullscreen) */
-.video-container:fullscreen,
-.video-container:-webkit-full-screen {
-  width: 100vw;
-  height: 100vh;
-  max-height: none;
-  aspect-ratio: auto;
-  border-radius: 0;
-  border: 0;
-  background: #000;
+.video-container:fullscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  aspect-ratio: auto !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  background: #000 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  z-index: 9999 !important;
 }
-.video-container:fullscreen .viewer-video,
+.video-container:-webkit-full-screen {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  aspect-ratio: auto !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  background: #000 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  z-index: 9999 !important;
+}
+.video-container.is-fullscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  aspect-ratio: auto !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  background: #000 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  z-index: 9999 !important;
+}
+.video-container:fullscreen .viewer-video {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  object-fit: contain !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+}
 .video-container:-webkit-full-screen .viewer-video {
-  width: 100%;
-  height: 100%;
-  max-height: none;
-  border-radius: 0;
-  border: 0;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  object-fit: contain !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+}
+.video-container.is-fullscreen .viewer-video {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  object-fit: contain !important;
+  border-radius: 0 !important;
+  border: 0 !important;
 }
 .custom-player-bar {
   position: absolute;
@@ -1351,4 +1411,23 @@ a:not(.button):not(.action-card):not(.brand):not(.icon-button):not(.back-button)
   height: 100%;
   object-fit: cover;
   border-radius: inherit;
+}
+
+
+/* App Download & Mirror Website Bar */
+.portal-access-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(15, 30, 54, 0.92), rgba(14, 165, 233, 0.14));
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+.portal-access-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }

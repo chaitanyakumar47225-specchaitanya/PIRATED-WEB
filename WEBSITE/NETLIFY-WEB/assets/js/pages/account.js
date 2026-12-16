@@ -29,17 +29,19 @@ if (session.profile.suspended) {
 const privateCodeRef = doc(db, "users", session.user.uid, "private", "referral");
 const privateCodeSnapshot = await getDoc(privateCodeRef);
 const referralCode = privateCodeSnapshot.exists() ? privateCodeSnapshot.data() : null;
+const referralCodeCard = document.getElementById("referralCodeCard");
 const referralCodeElement = document.getElementById("referralCode");
 const copyButton = document.getElementById("copyReferralCode");
 if (!referralCode?.code) {
-  referralCodeElement.textContent = "Not issued";
-  document.getElementById("referralCodeNote").textContent = "The administrator has not issued a referral security code.";
+  if (referralCodeCard) referralCodeCard.hidden = true;
   copyButton.disabled = true;
 } else if (referralCode.used === true) {
+  if (referralCodeCard) referralCodeCard.hidden = false;
   referralCodeElement.textContent = "USED";
   document.getElementById("referralCodeNote").textContent = "This one-time code has already been consumed.";
   copyButton.disabled = true;
 } else {
+  if (referralCodeCard) referralCodeCard.hidden = false;
   referralCodeElement.textContent = referralCode.code;
 }
 

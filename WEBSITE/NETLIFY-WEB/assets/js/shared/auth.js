@@ -5,9 +5,12 @@ import {
   setPersistence,
   signOut
 } from "https://www.gstatic.com/firebasejs/12.16.0/firebase-auth.js";
-import { doc, getDoc } from "https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js";
+import { collection, doc, getDoc, getDocs } from "https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js";
 import { auth, db } from "./firebase.js";
 import { COURSE_LABELS } from "./config.js";
+
+const dynamicCourseLabels = new Map(Object.entries(COURSE_LABELS));
+let courseCatalogCache = null;
 
 async function clearPrivateVideoCache() {
   try {
@@ -32,25 +35,80 @@ export async function loadProfile(uid) {
   return snapshot.exists() ? { uid, ...snapshot.data() } : null;
 }
 
+export async function loadCourseCatalog(forceRefresh = false) {
+  if (courseCatalogCache && !forceRefresh) return courseCatalogCache;
+  const fallback = [
+    { id: "11_pcm", name: COURSE_LABELS["11_pcm"] || "Class 11 PCM" },
+    { id: "12_pcm", name: COURSE_LABELS["12_pcm"] || "Class 12 PCM" }
+  ];
+  try {
+    const snapshot = await getDocs(collection(db, "courses"));
+    const items = snapshot.docs
+      .map((item) => ({ id: item.id, ...item.data() }))
+      .filter((item) => item.id && item.name);
+    if (items.length) {
+      items.sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true, sensitivity: "base" }));
+      items.forEach((item) => dynamicCourseLabels.set(item.id, item.name));
+      courseCatalogCache = items;
+      return items;
+    }
+  } catch (err) {
+    console.warn("Could not load courses catalog from Firestore:", err);
+  }
+  courseCatalogCache = fallback;
+  return fallback;
+}
+
+export function registerCourseLabels(items = []) {
+  for (const item of items) {
+    if (item?.id && item?.name) {
+      dynamicCourseLabels.set(item.id, item.name);
+    }
+  }
+}
+
+export function getAllowedCourses(profile) {
+  if (!profile) return [];
+  if (profile.role === "admin") {
+    const catalogIds = (courseCatalogCache || []).map((c) => c.id);
+    return catalogIds.length ? catalogIds : ["11_pcm", "12_pcm"];
+  }
+  if (Array.isArray(profile.courses) && profile.courses.length) {
+    return [...new Set(profile.courses.map((c) => String(c || "").trim()).filter(Boolean))];
+  }
+  return profile.course ? [String(profile.course).trim()] : ["11_pcm"];
+}
+
 export async function setRememberedSession(remember) {
   await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
 }
 
+export function getSelectedCourse() {
+  return sessionStorage.getItem("piratedWeb.selectedCourse")
+    || sessionStorage.getItem("piratedWeb.adminCourse")
+    || null;
+}
+
+export function setSelectedCourse(course) {
+  const clean = String(course || "").trim();
+  if (!clean) throw new Error("Invalid course selection.");
+  sessionStorage.setItem("piratedWeb.selectedCourse", clean);
+  sessionStorage.setItem("piratedWeb.adminCourse", clean);
+}
+
 export function getAdminSelectedCourse() {
-  const value = sessionStorage.getItem("piratedWeb.adminCourse");
-  return value === "12_pcm" ? "12_pcm" : value === "11_pcm" ? "11_pcm" : null;
+  return getSelectedCourse();
 }
 
 export function setAdminSelectedCourse(course) {
-  if (!["11_pcm", "12_pcm"].includes(course)) {
-    throw new Error("Invalid administrator course selection.");
-  }
-  sessionStorage.setItem("piratedWeb.adminCourse", course);
+  setSelectedCourse(course);
 }
 
 export function effectiveCourse(profile) {
-  if (profile.role === "admin") return getAdminSelectedCourse() || "11_pcm";
-  return profile.course;
+  const allowed = getAllowedCourses(profile);
+  const selected = getSelectedCourse();
+  if (selected && allowed.includes(selected)) return selected;
+  return allowed[0] || profile?.course || "11_pcm";
 }
 
 export async function requireSession(options = {}) {
@@ -86,10 +144,14 @@ export async function requireSession(options = {}) {
     return null;
   }
 
-  return { user, profile, course: effectiveCourse(profile) };
+  const catalog = await loadCourseCatalog();
+  const allowedCourses = getAllowedCourses(profile);
+  const course = effectiveCourse(profile);
+  return { user, profile, course, allowedCourses, catalog };
 }
 
 export async function logout() {
+  sessionStorage.removeItem("piratedWeb.selectedCourse");
   sessionStorage.removeItem("piratedWeb.adminCourse");
   await clearPrivateVideoCache();
   await signOut(auth);
@@ -101,5 +163,5 @@ export function profileInitial(profile) {
 }
 
 export function courseLabel(course) {
-  return COURSE_LABELS[course] || course || "Unassigned";
+  return dynamicCourseLabels.get(course) || COURSE_LABELS[course] || course || "Unassigned";
 }

@@ -46,10 +46,14 @@ async function authorizedJson(url, options = {}) {
 }
 
 export async function checkDriveConnection() {
-  return authorizedJson("/.netlify/functions/drive-health", { method: "GET", timeoutMs: 18_000 });
+  return authorizedJson("/api/drive/health", { method: "GET", timeoutMs: 18_000 });
 }
 
-export async function scanDriveCourse({ course, onProgress }) {
+export async function listRootDriveFolders() {
+  return authorizedJson("/api/drive/folders", { method: "GET", timeoutMs: 18_000 });
+}
+
+export async function scanDriveCourse({ course, folderId = "", courseName = "", onProgress }) {
   const records = [];
   let cursor = null;
   let batch = 0;
@@ -77,10 +81,10 @@ export async function scanDriveCourse({ course, onProgress }) {
       batch
     });
 
-    const result = await authorizedJson("/.netlify/functions/drive-scan", {
+    const result = await authorizedJson("/api/drive/scan", {
       method: "POST",
       timeoutMs: 25_000,
-      body: JSON.stringify({ course, cursor })
+      body: JSON.stringify({ course, folderId: folderId || undefined, courseName: courseName || undefined, cursor })
     });
 
     const batchRecords = Array.isArray(result.records) ? result.records : [];
@@ -108,7 +112,7 @@ export async function scanDriveCourse({ course, onProgress }) {
 
 export async function createDriveTicketInfo(file, course, mode = "inline") {
   if (!file?.driveFileId) throw new Error("This file has no Drive ID.");
-  return authorizedJson("/.netlify/functions/drive-ticket", {
+  return authorizedJson("/api/drive/ticket", {
     method: "POST",
     body: JSON.stringify({
       fileId: file.driveFileId,

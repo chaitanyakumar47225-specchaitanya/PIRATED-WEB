@@ -16,6 +16,15 @@ import {
   formatMediaTime,
   nextVideoTime
 } from "../shared/video.js";
+import {
+  ENCODED_SPEED_MULTIPLIER,
+  computeVideoStats,
+  formatBacklogHours,
+  getInitialProgressMap,
+  persistLastWatched,
+  persistVideoProgress,
+  resolveVideoDuration
+} from "../shared/progress.js";
 import { escapeHtml, naturalCompare } from "../shared/utils.js";
 import { fillUserUi, renderEmpty, showToast, wireCommonUi } from "../shared/ui.js";
 
@@ -41,6 +50,19 @@ const videoBack10 = document.getElementById("videoBack10");
 const videoForward10 = document.getElementById("videoForward10");
 const videoSpeed = document.getElementById("videoSpeed");
 const videoTime = document.getElementById("videoTime");
+const customPlayerBar = document.getElementById("customPlayerBar");
+const customSeekBar = document.getElementById("customSeekBar");
+const customBufferedBar = document.getElementById("customBufferedBar");
+const customPlayPauseBtn = document.getElementById("customPlayPauseBtn");
+const customBack10Btn = document.getElementById("customBack10Btn");
+const customFwd10Btn = document.getElementById("customFwd10Btn");
+const customPlayerTime = document.getElementById("customPlayerTime");
+const customMuteBtn = document.getElementById("customMuteBtn");
+const customVolumeBar = document.getElementById("customVolumeBar");
+const customSpeedSelect = document.getElementById("customSpeedSelect");
+const customFullscreenBtn = document.getElementById("customFullscreenBtn");
+let isScrubbingSeekBar = false;
+let playerControlsHideTimer = null;
 const videoQuickControls = document.getElementById("videoQuickControls");
 const videoCacheStatus = document.getElementById("videoCacheStatus");
 const videoCacheLabel = document.getElementById("videoCacheLabel");
@@ -53,6 +75,21 @@ const videoWifiContinue = document.getElementById("videoWifiContinue");
 const videoWifiCancel = document.getElementById("videoWifiCancel");
 const viewerStatus = document.getElementById("viewerStatus");
 const viewerOpenLink = document.getElementById("viewerOpenLink");
+const folderProgressSection = document.getElementById("folderProgressSection");
+const folderCompletedBadge = document.getElementById("folderCompletedBadge");
+const folderCompletedText = document.getElementById("folderCompletedText");
+const folderBacklogText = document.getElementById("folderBacklogText");
+const folderProgressBar = document.getElementById("folderProgressBar");
+const folderProgressNote = document.getElementById("folderProgressNote");
+const videoCompletePrompt = document.getElementById("videoCompletePrompt");
+const videoMarkCompleteBtn = document.getElementById("videoMarkCompleteBtn");
+const videoDismissCompleteBtn = document.getElementById("videoDismissCompleteBtn");
+
+const DEFAULT_UI_SPEED = 1;
+const ACTUAL_SPEED_FACTOR = 0.5; // UI 1x plays at actual 0.5x (2x-encoded lectures)
+const progressMap = getInitialProgressMap(session);
+let lastCloudSyncTime = 0;
+let completionPromptDismissedForId = "";
 
 let viewerRequestId = 0;
 let allItems = [];
@@ -66,25 +103,73 @@ let isPlayerLocked = false;
 let lastSaveProgressTime = 0;
 
 function updateVideoTime() {
-  videoTime.textContent = `${formatMediaTime(viewerVideo.currentTime)} / ${formatMediaTime(viewerVideo.duration)}`;
+  const rawCur = viewerVideo.currentTime || 0;
+  const rawDur = viewerVideo.duration || 0;
+  const realCurrent = rawCur * ENCODED_SPEED_MULTIPLIER;
+  const realDuration = rawDur * ENCODED_SPEED_MULTIPLIER;
+  const label = `${formatMediaTime(realCurrent)} / ${formatMediaTime(realDuration)}`;
+  videoTime.textContent = label;
+  if (customPlayerTime) customPlayerTime.textContent = label;
+  if (customSeekBar && !isScrubbingSeekBar && rawDur > 0 && Number.isFinite(rawDur)) {
+    customSeekBar.value = String(Math.round((rawCur / rawDur) * 1000));
+  }
+  if (customBufferedBar && rawDur > 0 && viewerVideo.buffered?.length) {
+    try {
+      const end = viewerVideo.buffered.end(viewerVideo.buffered.length - 1);
+      customBufferedBar.style.width = `${Math.min(100, Math.round((end / rawDur) * 100))}%`;
+    } catch {}
+  }
+}
+
+function updatePlayPauseIcon() {
+  if (!customPlayPauseBtn) return;
+  customPlayPauseBtn.textContent = viewerVideo.paused ? "▶" : "⏸";
+}
+
+function showCustomControlsTemporarily() {
+  if (!customPlayerBar || customPlayerBar.hidden) return;
+  customPlayerBar.classList.remove("controls-hidden");
+  clearTimeout(playerControlsHideTimer);
+  if (!viewerVideo.paused) {
+    playerControlsHideTimer = setTimeout(() => {
+      if (!viewerVideo.paused && !isScrubbingSeekBar) {
+        customPlayerBar.classList.add("controls-hidden");
+      }
+    }, 3000);
+  }
 }
 
 function seekVideo(deltaSeconds) {
-  viewerVideo.currentTime = nextVideoTime(viewerVideo.currentTime, viewerVideo.duration, deltaSeconds);
+  // Seeking +/-10 real lecture seconds = +/-5 raw video seconds at 0.5x playback
+  const rawDelta = deltaSeconds * ACTUAL_SPEED_FACTOR;
+  viewerVideo.currentTime = nextVideoTime(viewerVideo.currentTime, viewerVideo.duration, rawDelta);
   updateVideoTime();
 }
 
-function applyVideoSpeed(value) {
-  const rate = clampVideoPlaybackRate(value);
-  viewerVideo.playbackRate = rate;
-  videoSpeed.value = String(rate);
+function applyVideoSpeed(uiValue) {
+  const uiRate = clampVideoPlaybackRate(uiValue);
+  const actualRate = Number((uiRate * ACTUAL_SPEED_FACTOR).toFixed(3));
+  viewerVideo.defaultPlaybackRate = actualRate;
+  viewerVideo.playbackRate = actualRate;
+  videoSpeed.value = String(uiRate);
+  if (customSpeedSelect) customSpeedSelect.value = String(uiRate);
 }
 
 function resetVideoControls() {
-  applyVideoSpeed(1);
+  applyVideoSpeed(DEFAULT_UI_SPEED);
   videoTime.textContent = "0:00 / 0:00";
+  if (customPlayerTime) customPlayerTime.textContent = "0:00 / 0:00";
+  if (customSeekBar) customSeekBar.value = "0";
+  if (customBufferedBar) customBufferedBar.style.width = "0%";
+  if (customPlayerBar) {
+    customPlayerBar.hidden = true;
+    customPlayerBar.classList.remove("controls-hidden");
+  }
+  updatePlayPauseIcon();
   viewerVideo.hidden = true;
   videoQuickControls.hidden = true;
+  if (videoCompletePrompt) videoCompletePrompt.hidden = true;
+  completionPromptDismissedForId = "";
 }
 
 function resetVideoCacheUi() {
@@ -173,7 +258,19 @@ async function releaseCurrentVideoState() {
   if (state.bridge && state.session) await state.bridge.clearSession(state.session).catch(() => null);
 }
 
+let streamStartupTimer = null;
+const STREAM_STARTUP_TIMEOUT_MS = 10_000;
+const MAX_STARTUP_RETRIES = 2;
+
+function clearStreamStartupTimer() {
+  if (streamStartupTimer) {
+    clearTimeout(streamStartupTimer);
+    streamStartupTimer = null;
+  }
+}
+
 async function closeViewerMedia() {
+  clearStreamStartupTimer();
   resolveWifiDecision(false);
   iframeStage.hidden = true;
   viewerFrame.src = "about:blank";
@@ -198,24 +295,51 @@ async function closeViewer() {
   await closeViewerMedia();
 }
 
-async function fallbackToProxyStream(file, requestId, message = "Smart cache paused — streaming 2 MB chunks directly.") {
+async function fallbackToProxyStream(file, requestId, message = "Streaming continuously via Cloudflare Edge.", attempt = 0) {
   if (requestId !== viewerRequestId || !file) return;
+  clearStreamStartupTimer();
   await releaseCurrentVideoState();
   try {
     const ticket = await createDriveTicketInfo(file, session.course, "inline");
     if (requestId !== viewerRequestId) return;
+    const streamUrl = attempt > 0
+      ? `${ticket.url}&retry=${attempt}&t=${Date.now()}`
+      : ticket.url;
     videoPlayerShell.hidden = false;
-    viewerVideo.src = ticket.url;
+    viewerVideo.src = streamUrl;
+    applyVideoSpeed(videoSpeed.value || DEFAULT_UI_SPEED);
     viewerVideo.hidden = false;
     videoQuickControls.hidden = false;
-    viewerStatus.textContent = message;
+    if (customPlayerBar) {
+      customPlayerBar.hidden = false;
+      showCustomControlsTemporarily();
+    }
+    viewerStatus.textContent = attempt > 0
+      ? `${message} (Reconnected #${attempt})`
+      : message;
     void viewerVideo.play().catch(() => {});
+
+    if (attempt < MAX_STARTUP_RETRIES) {
+      streamStartupTimer = setTimeout(() => {
+        if (requestId !== viewerRequestId || viewerModal.hidden) return;
+        if (viewerVideo.readyState >= 2) {
+          clearStreamStartupTimer();
+          return;
+        }
+        viewerStatus.textContent = `Reconnecting to faster Google Drive route (${attempt + 1}/${MAX_STARTUP_RETRIES})…`;
+        void fallbackToProxyStream(file, requestId, message, attempt + 1);
+      }, STREAM_STARTUP_TIMEOUT_MS);
+    }
   } catch (err) {
     console.error(err);
     viewerStatus.textContent = err.message || "Video stream unavailable.";
     showToast(err.message || "Video stream unavailable.", "error");
   }
 }
+
+viewerVideo?.addEventListener("loadeddata", clearStreamStartupTimer);
+viewerVideo?.addEventListener("canplay", clearStreamStartupTimer);
+viewerVideo?.addEventListener("playing", clearStreamStartupTimer);
 
 async function beginSmartPlayback(state) {
   if (state.playbackStarted || state.requestId !== viewerRequestId) return;
@@ -368,7 +492,28 @@ async function updateSmartCachePlayback() {
   }
 }
 
+function maybeShowCompletePrompt(force = false) {
+  if (!currentViewingFile || !videoCompletePrompt) return;
+  const fileId = currentViewingFile.driveFileId;
+  if (progressMap[fileId]?.completed) {
+    videoCompletePrompt.hidden = true;
+    return;
+  }
+  if (!force && completionPromptDismissedForId === fileId) return;
+  videoCompletePrompt.hidden = false;
+}
+
 async function handleVideoEnded() {
+  maybeShowCompletePrompt(true);
+  if (currentViewingFile && viewerVideo && viewerVideo.duration > 0) {
+    const dur = Math.floor(viewerVideo.duration);
+    void persistVideoProgress(session.user.uid, progressMap, currentViewingFile.driveFileId, {
+      watched: dur,
+      duration: dur
+    }).then(() => {
+      if (currentFolder) renderFolder(currentFolder);
+    });
+  }
   const state = activeVideoState;
   if (!state || state.cacheDisabled || state.finalCacheReleased) return;
   state.finalCacheReleased = true;
@@ -390,60 +535,10 @@ async function prepareSmartVideo(file, requestId) {
   videoPlayerShell.hidden = false;
   resetVideoControls();
   resetVideoCacheUi();
-  videoCacheStatus.hidden = false;
+  videoCacheStatus.hidden = true;
+  viewerStatus.textContent = "Connecting to Cloudflare direct stream…";
 
-  const approved = await requestWifiApproval(file);
-  if (!approved || requestId !== viewerRequestId) {
-    if (requestId === viewerRequestId) await closeViewer();
-    return;
-  }
-
-  try {
-    setVideoCacheUi({
-      label: "Preparing smart cache",
-      detail: "Downloading initial 3 MB chunks. Playback begins at 20%.",
-      progress: 0,
-      percent: "0% ready"
-    });
-    const bridge = await getVideoCacheBridge();
-    if (requestId !== viewerRequestId) return;
-    const cacheSession = await bridge.initializeSession(file);
-    if (requestId !== viewerRequestId) {
-      await bridge.clearSession(cacheSession).catch(() => null);
-      return;
-    }
-    const state = {
-      requestId,
-      file,
-      nextFile: nextVideoFor(file),
-      bridge,
-      session: cacheSession,
-      playbackStarted: false,
-      cacheDisabled: false,
-      stage2Started: false,
-      first40Deleted: false,
-      stage3Started: false,
-      middle40Deleted: false,
-      nextPreloadStarted: false,
-      finalCacheReleased: false,
-      tasks: {},
-      nextTask: null
-    };
-    activeVideoState = state;
-
-    await startStagePrefetch(state, "first40", cacheSession.plan.first40, {
-      base: 0,
-      width: 40,
-      label: "Caching first 40%",
-      detail: "Playback begins as soon as 20% is ready.",
-      doneLabel: "First 40% cached",
-      doneDetail: "0–40% cached on device."
-    });
-  } catch (error) {
-    console.error(error);
-    if (requestId !== viewerRequestId) return;
-    await fallbackToProxyStream(file, requestId, "Smart cache unavailable — switched to Adaptive Player.");
-  }
+  await fallbackToProxyStream(file, requestId, "Streaming continuously via Cloudflare Edge.");
 }
 
 function renderCompanionMaterials(file) {
@@ -553,6 +648,44 @@ function renderBreadcrumb(folder) {
   }).join('<span class="breadcrumb-separator" aria-hidden="true">/</span>');
 }
 
+function collectSubtreeVideos(folderId) {
+  const result = [];
+  const queue = [folderId];
+  const visited = new Set();
+  while (queue.length) {
+    const id = queue.shift();
+    if (!id || visited.has(id)) continue;
+    visited.add(id);
+    for (const item of allItems) {
+      if (item.parentFolderId !== id) continue;
+      if (item.itemType === "folder") queue.push(item.driveFileId);
+      else if (isVideoFile(item)) result.push(item);
+    }
+  }
+  return result;
+}
+
+function renderFolderProgress(videos) {
+  if (!folderProgressSection) return;
+  if (!videos.length) {
+    folderProgressSection.hidden = true;
+    return;
+  }
+  const stats = computeVideoStats(videos, progressMap);
+  folderProgressSection.hidden = false;
+  folderCompletedBadge.textContent = `${stats.completedVideos} / ${stats.totalVideos} completed`;
+  folderCompletedText.textContent = `${stats.percentComplete}% complete`;
+  folderProgressBar.style.width = `${stats.percentComplete}%`;
+  if (stats.backlogSeconds < 60) {
+    folderBacklogText.textContent = "0m backlog · All caught up!";
+  } else {
+    const at2x = formatBacklogHours(stats.backlogSeconds / 2);
+    folderBacklogText.textContent = `${formatBacklogHours(stats.backlogSeconds)} backlog (${at2x} at 2×)`;
+  }
+  const estNote = stats.estimatedCount > 0 ? " · Run Admin Drive Sync once for exact durations" : "";
+  folderProgressNote.textContent = `Watched ${formatBacklogHours(stats.watchedSeconds)} of ${formatBacklogHours(stats.totalDurationSeconds)} total${estNote}`;
+}
+
 function renderFolder(folder) {
   currentFolder = folder;
   title.textContent = folder.name;
@@ -563,6 +696,9 @@ function renderFolder(folder) {
   backButton.dataset.back = folder.parentFolderId
     ? `/subject.html?folder=${encodeURIComponent(folder.parentFolderId)}`
     : "/classes.html";
+
+  const subtreeVideos = collectSubtreeVideos(folder.driveFileId);
+  renderFolderProgress(subtreeVideos);
 
   const children = allItems
     .filter((item) => item.parentFolderId === folder.driveFileId)
@@ -578,22 +714,52 @@ function renderFolder(folder) {
 
   content.innerHTML = children.map((item) => {
     if (item.itemType === "folder") {
+      const subVids = collectSubtreeVideos(item.driveFileId);
+      const subStats = subVids.length ? computeVideoStats(subVids, progressMap) : null;
+      const subMeta = subStats
+        ? `${subStats.completedVideos}/${subStats.totalVideos} videos done · ${formatBacklogHours(subStats.backlogSeconds)} backlog`
+        : "Folder";
       return `
         <a class="action-card" href="/subject.html?folder=${encodeURIComponent(item.driveFileId)}" aria-label="Open folder ${escapeHtml(item.name)}">
           <span class="action-symbol action-symbol-wide">DIR</span>
-          <span class="action-copy"><strong>${escapeHtml(item.name)}</strong><small>Folder</small></span>
+          <span class="action-copy"><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(subMeta)}</small></span>
           <span class="action-arrow">→</span>
         </a>`;
+    }
+    const isVid = isVideoFile(item);
+    const entry = isVid ? progressMap[item.driveFileId] : null;
+    const isCompleted = Boolean(entry?.completed);
+    let vidProgressHtml = "";
+    if (isVid) {
+      const { seconds: dur, isEstimated } = resolveVideoDuration(item, entry);
+      const watched = isCompleted ? dur : Math.min(dur, Number(entry?.watched || 0) * ENCODED_SPEED_MULTIPLIER);
+      const pct = dur > 0 ? Math.min(100, Math.round((watched / dur) * 100)) : 0;
+      const timeLabel = isCompleted
+        ? `Completed · ${isEstimated ? "~" : ""}${formatMediaTime(dur)}`
+        : (watched >= 10
+          ? `${formatMediaTime(watched)} / ${isEstimated ? "~" : ""}${formatMediaTime(dur)} · ${pct}% watched`
+          : `Not started · ${isEstimated ? "~" : ""}${formatBacklogHours(dur)}`);
+      vidProgressHtml = `
+        <div style="margin-top: 8px; max-width: 360px;">
+          <div style="background: rgba(255,255,255,0.1); height: 5px; border-radius: 3px; overflow: hidden; margin-bottom: 4px;">
+            <div style="background: ${isCompleted ? "#34d399" : "#38bdf8"}; height: 100%; width: ${pct}%; transition: width 0.25s ease;"></div>
+          </div>
+          <small style="color: ${isCompleted ? "#6ee7b7" : "#94a3b8"};">${escapeHtml(timeLabel)}</small>
+        </div>`;
     }
     return `
       <article class="list-item exact-drive-file">
         <div class="list-item-main">
-          <div><span class="badge">${itemLabel(item)}</span></div>
+          <div>
+            <span class="badge ${isCompleted ? "badge-success" : ""}">${isCompleted ? "✓ Completed" : itemLabel(item)}</span>
+          </div>
           <strong>${escapeHtml(item.name)}</strong>
           <small>${escapeHtml((item.path || []).join(" / "))}</small>
+          ${vidProgressHtml}
         </div>
         <div class="list-item-actions">
-          <button class="button button-secondary button-small" type="button" data-preview-id="${escapeHtml(item.driveFileId)}">${isVideoFile(item) ? "Play video" : "Preview"}</button>
+          <button class="button button-secondary button-small" type="button" data-preview-id="${escapeHtml(item.driveFileId)}">${isVid ? (entry?.watched >= 10 && !isCompleted ? "Resume" : "Play video") : "Preview"}</button>
+          ${isVid ? `<button class="button ${isCompleted ? "button-secondary" : ""} button-small" type="button" data-toggle-complete-id="${escapeHtml(item.driveFileId)}">${isCompleted ? "✓ Completed" : "Mark complete"}</button>` : ""}
           ${isPdfFile(item) ? `<button class="button button-small" type="button" data-download-id="${escapeHtml(item.driveFileId)}">Download PDF</button>` : ""}
         </div>
       </article>`;
@@ -602,6 +768,26 @@ function renderFolder(folder) {
   content.querySelectorAll("[data-preview-id]").forEach((button) => button.addEventListener("click", () => {
     const file = itemById.get(button.dataset.previewId);
     if (file) void showViewer(file);
+  }));
+
+  content.querySelectorAll("[data-toggle-complete-id]").forEach((button) => button.addEventListener("click", async () => {
+    const fileId = button.dataset.toggleCompleteId;
+    const file = itemById.get(fileId);
+    if (!file) return;
+    button.disabled = true;
+    const currentlyDone = Boolean(progressMap[fileId]?.completed);
+    const { rawSeconds: rawDur } = resolveVideoDuration(file, progressMap[fileId]);
+    const nextCompleted = !currentlyDone;
+    if (!nextCompleted) {
+      try { localStorage.removeItem(`pw_prog_${fileId}`); } catch {}
+    }
+    await persistVideoProgress(session.user.uid, progressMap, fileId, {
+      completed: nextCompleted,
+      watched: nextCompleted ? rawDur : 0,
+      duration: Number(progressMap[fileId]?.duration || file.durationSeconds || 0)
+    });
+    showToast(!currentlyDone ? "Marked lecture as complete!" : "Marked lecture as incomplete.", "info");
+    if (currentFolder) renderFolder(currentFolder);
   }));
 
   content.querySelectorAll("[data-download-id]").forEach((button) => button.addEventListener("click", async () => {
@@ -630,8 +816,13 @@ function saveCurrentProgress() {
   const duration = Math.floor(viewerVideo.duration);
   if (currentTime < 5) return;
 
+  if (duration > 0 && currentTime / duration >= 0.9) {
+    maybeShowCompletePrompt(false);
+  }
+
+  const fileId = currentViewingFile.driveFileId;
   const data = {
-    fileId: currentViewingFile.driveFileId,
+    fileId,
     title: currentViewingFile.name,
     subject: currentFolder?.name || "Lecture",
     parentFolderId: currentViewingFile.parentFolderId,
@@ -640,19 +831,37 @@ function saveCurrentProgress() {
     duration,
     updatedAt: now
   };
+
+  // Always update local cache immediately; sync to Firestore every 10 seconds
   localStorage.setItem("pw_last_watched", JSON.stringify(data));
-  localStorage.setItem(`pw_prog_${currentViewingFile.driveFileId}`, String(currentTime));
+  localStorage.setItem(`pw_prog_${fileId}`, String(currentTime));
+  const prev = progressMap[fileId] || {};
+  progressMap[fileId] = {
+    watched: Math.max(currentTime, Number(prev.watched || 0)),
+    duration,
+    completed: Boolean(prev.completed),
+    updatedAt: now
+  };
+
+  if (now - lastCloudSyncTime >= 10_000) {
+    lastCloudSyncTime = now;
+    void persistVideoProgress(session.user.uid, progressMap, fileId, progressMap[fileId]);
+    void persistLastWatched(session.user.uid, data);
+  }
 }
 
 function checkAndResumeProgress() {
   if (!currentViewingFile || !viewerVideo) return;
+  const fileId = currentViewingFile.driveFileId;
   const resumeParam = Number(new URLSearchParams(window.location.search).get("resume"));
-  const savedProg = Number(localStorage.getItem(`pw_prog_${currentViewingFile.driveFileId}`));
+  const cloudWatched = Number(progressMap[fileId]?.watched || 0);
+  const localWatched = Number(localStorage.getItem(`pw_prog_${fileId}`) || 0);
+  const savedProg = Math.max(cloudWatched, localWatched);
   const targetTime = resumeParam > 0 ? resumeParam : (savedProg > 10 ? savedProg : 0);
 
   if (targetTime > 10 && targetTime < (viewerVideo.duration || 99999) - 20) {
     viewerVideo.currentTime = targetTime;
-    showToast(`Resumed at ${formatMediaTime(targetTime)}`, "info");
+    showToast(`Resumed at ${formatMediaTime(targetTime * ENCODED_SPEED_MULTIPLIER)}`, "info");
   }
 }
 
@@ -667,8 +876,115 @@ viewerVideo.addEventListener("timeupdate", () => {
   void updateSmartCachePlayback();
 });
 viewerVideo.addEventListener("loadedmetadata", () => {
+  applyVideoSpeed(videoSpeed.value || DEFAULT_UI_SPEED);
   updateVideoTime();
   checkAndResumeProgress();
+});
+viewerVideo.addEventListener("play", () => {
+  applyVideoSpeed(videoSpeed.value || DEFAULT_UI_SPEED);
+  updatePlayPauseIcon();
+  showCustomControlsTemporarily();
+});
+viewerVideo.addEventListener("pause", () => {
+  updatePlayPauseIcon();
+  clearTimeout(playerControlsHideTimer);
+  customPlayerBar?.classList.remove("controls-hidden");
+});
+viewerVideo.addEventListener("progress", updateVideoTime);
+
+customPlayPauseBtn?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (viewerVideo.paused) void viewerVideo.play().catch(() => {});
+  else viewerVideo.pause();
+});
+viewerVideo.addEventListener("click", () => {
+  if (isPlayerLocked) return;
+  if (viewerVideo.paused) void viewerVideo.play().catch(() => {});
+  else viewerVideo.pause();
+  showCustomControlsTemporarily();
+});
+customBack10Btn?.addEventListener("click", (e) => { e.stopPropagation(); seekVideo(-10); showCustomControlsTemporarily(); });
+customFwd10Btn?.addEventListener("click", (e) => { e.stopPropagation(); seekVideo(10); showCustomControlsTemporarily(); });
+customSpeedSelect?.addEventListener("change", (e) => { e.stopPropagation(); applyVideoSpeed(customSpeedSelect.value); showCustomControlsTemporarily(); });
+customSeekBar?.addEventListener("input", () => {
+  isScrubbingSeekBar = true;
+  const rawDur = viewerVideo.duration || 0;
+  if (rawDur > 0 && Number.isFinite(rawDur)) {
+    const previewRaw = (Number(customSeekBar.value) / 1000) * rawDur;
+    const label = `${formatMediaTime(previewRaw * ENCODED_SPEED_MULTIPLIER)} / ${formatMediaTime(rawDur * ENCODED_SPEED_MULTIPLIER)}`;
+    videoTime.textContent = label;
+    if (customPlayerTime) customPlayerTime.textContent = label;
+  }
+});
+customSeekBar?.addEventListener("change", () => {
+  const rawDur = viewerVideo.duration || 0;
+  if (rawDur > 0 && Number.isFinite(rawDur)) {
+    viewerVideo.currentTime = (Number(customSeekBar.value) / 1000) * rawDur;
+  }
+  isScrubbingSeekBar = false;
+  updateVideoTime();
+  showCustomControlsTemporarily();
+});
+customMuteBtn?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  viewerVideo.muted = !viewerVideo.muted;
+  customMuteBtn.textContent = viewerVideo.muted || viewerVideo.volume === 0 ? "🔇" : "🔊";
+});
+customVolumeBar?.addEventListener("input", () => {
+  const vol = Number(customVolumeBar.value);
+  viewerVideo.volume = vol;
+  viewerVideo.muted = vol === 0;
+  if (customMuteBtn) customMuteBtn.textContent = vol === 0 ? "🔇" : "🔊";
+});
+customFullscreenBtn?.addEventListener("click", async (e) => {
+  e.stopPropagation();
+  const vc = document.getElementById("videoContainer");
+  if (!vc) return;
+  try {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } else if (vc.requestFullscreen) {
+      await vc.requestFullscreen();
+    } else if (vc.webkitRequestFullscreen) {
+      vc.webkitRequestFullscreen();
+    }
+  } catch (err) {
+    console.warn("Fullscreen toggle failed:", err);
+  }
+});
+function syncFullscreenUi() {
+  const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  const vc = document.getElementById("videoContainer");
+  if (vc) vc.classList.toggle("is-fullscreen", isFs);
+  if (customFullscreenBtn) {
+    customFullscreenBtn.textContent = isFs ? "✕" : "⛶";
+  }
+  showCustomControlsTemporarily();
+}
+document.addEventListener("fullscreenchange", syncFullscreenUi);
+document.addEventListener("webkitfullscreenchange", syncFullscreenUi);
+document.getElementById("videoContainer")?.addEventListener("mousemove", showCustomControlsTemporarily);
+document.getElementById("videoContainer")?.addEventListener("touchstart", showCustomControlsTemporarily, { passive: true });
+customPlayerBar?.addEventListener("click", (e) => e.stopPropagation());
+
+videoMarkCompleteBtn?.addEventListener("click", async () => {
+  if (!currentViewingFile) return;
+  const fileId = currentViewingFile.driveFileId;
+  const dur = Math.floor(viewerVideo.duration || progressMap[fileId]?.duration || currentViewingFile.durationSeconds || 0);
+  await persistVideoProgress(session.user.uid, progressMap, fileId, {
+    completed: true,
+    watched: dur,
+    duration: dur
+  });
+  if (videoCompletePrompt) videoCompletePrompt.hidden = true;
+  showToast("Lecture marked as complete!", "info");
+  if (currentFolder) renderFolder(currentFolder);
+});
+
+videoDismissCompleteBtn?.addEventListener("click", () => {
+  if (currentViewingFile) completionPromptDismissedForId = currentViewingFile.driveFileId;
+  if (videoCompletePrompt) videoCompletePrompt.hidden = true;
 });
 viewerVideo.addEventListener("ended", () => void handleVideoEnded());
 viewerVideo.addEventListener("error", () => {

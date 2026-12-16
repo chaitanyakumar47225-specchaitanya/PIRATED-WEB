@@ -224,44 +224,6 @@ async function loadNotifications() {
   }
 }
 
-// Announcements
-
-document.getElementById("announcementForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const status = document.getElementById("announcementStatus");
-  const audience = audienceFromSelection(document.getElementById("announcementAudience").value);
-  try {
-    await addDoc(collection(db, "announcements"), {
-      title: document.getElementById("announcementTitle").value.trim(),
-      message: document.getElementById("announcementMessage").value.trim(),
-      audience: audience.audience,
-      courses: audience.courses,
-      active: true,
-      createdBy: session.user.uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    });
-    event.currentTarget.reset();
-    setStatus(status, "Announcement published.", "success");
-    await loadAnnouncements();
-  } catch (error) {
-    setStatus(status, error.message, "error");
-  }
-});
-
-async function loadAnnouncements() {
-  const container = document.getElementById("announcementList");
-  const snapshot = await getDocs(collection(db, "announcements"));
-  const items = snapshot.docs.map((item) => ({ id: item.id, ...item.data() })).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
-  if (!items.length) return renderEmpty(container, "No announcements", "Dashboard announcements appear here.");
-  container.innerHTML = items.map((item) => `<article class="list-item"><div class="list-item-main"><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.message)}</p><small>${formatDateTime(item.createdAt)}</small></div><div class="list-item-actions"><button class="button button-danger button-small" data-delete-announcement="${item.id}">Delete</button></div></article>`).join("");
-  container.querySelectorAll("[data-delete-announcement]").forEach((button) => button.addEventListener("click", async () => {
-    if (!confirm("Delete this announcement?")) return;
-    await deleteDoc(doc(db, "announcements", button.dataset.deleteAnnouncement));
-    await loadAnnouncements();
-  }));
-}
-
 // Private Drive synchronisation
 let driveRecords = [];
 const driveProgressCard = document.getElementById("driveProgressCard");
@@ -715,7 +677,6 @@ document.getElementById("settingsForm").addEventListener("submit", async (event)
 await syncRootFoldersFromDrive(false);
 await Promise.allSettled([
   loadNotifications(),
-  loadAnnouncements(),
   loadReferrals(),
   loadUsers(),
   loadSettings()

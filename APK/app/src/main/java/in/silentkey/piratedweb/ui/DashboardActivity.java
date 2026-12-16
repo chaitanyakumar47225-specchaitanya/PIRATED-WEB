@@ -1,6 +1,7 @@
 package in.silentkey.piratedweb.ui;
 
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
@@ -88,6 +89,10 @@ public class DashboardActivity extends AppCompatActivity {
             openAdminBtn.setOnClickListener(v -> startActivity(new Intent(this, AdminActivity.class)));
         }
 
+        findViewById(R.id.dashPrimaryWebBtn).setOnClickListener(v ->
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(AppConfig.PRIMARY_WEB_URL))));
+        findViewById(R.id.dashBackupWebBtn).setOnClickListener(v ->
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(AppConfig.BACKUP_WEB_URL))));
         findViewById(R.id.openAccountButton).setOnClickListener(v -> {
             Intent intent = new Intent(this, AccountActivity.class);
             intent.putExtra("user_name", userName);

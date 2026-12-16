@@ -3,6 +3,8 @@ package in.silentkey.piratedweb;
 public final class AppConfig {
     public static final String APP_NAME = "PIRATED WEB";
     public static final String SITE_ORIGIN = "https://pirated.silent-key.in";
+    public static final String PRIMARY_WEB_URL = "https://pirated.silent-key.in";
+    public static final String BACKUP_WEB_URL = "https://pirated-web.netlify.app";
     public static final String BASE_API_URL = SITE_ORIGIN + "/api";
 
     // Public Firebase client config (never store service-account keys in an APK)

@@ -67,30 +67,6 @@ subscribeRelevantNotifications(session, (items) => {
 });
 
 
-async function loadAnnouncements() {
-  const container = document.getElementById("announcementList");
-  try {
-    const announcements = new Map();
-    const allSnapshot = await getDocs(query(collection(db, "announcements"), where("audience", "==", "all"), where("active", "==", true)));
-    allSnapshot.forEach((item) => announcements.set(item.id, { id: item.id, ...item.data() }));
-    const courseSnapshot = await getDocs(query(collection(db, "announcements"), where("courses", "array-contains", session.course), where("active", "==", true)));
-    courseSnapshot.forEach((item) => announcements.set(item.id, { id: item.id, ...item.data() }));
-    const items = Array.from(announcements.values())
-      .filter((item) => item.active !== false)
-      .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0))
-      .slice(0, 5);
-    if (!items.length) {
-      container.innerHTML = '<div class="empty-state"><div class="empty-icon">○</div><h3>No announcements</h3><p>Administrator announcements will appear here.</p></div>';
-      return;
-    }
-    container.innerHTML = items.map((item) => `<article class="list-item"><div class="list-item-main"><strong>${escapeHtml(item.title || "Announcement")}</strong><p>${escapeHtml(item.message || "")}</p><small>${formatDateTime(item.createdAt)}</small></div></article>`).join("");
-  } catch (error) {
-    console.error(error);
-    container.innerHTML = '<div class="empty-state"><h3>Announcements are unavailable</h3><p>Please refresh the page or contact the administrator.</p></div>';
-  }
-}
-
-loadAnnouncements();
 
 
 async function loadCourseProgressAndBacklog() {

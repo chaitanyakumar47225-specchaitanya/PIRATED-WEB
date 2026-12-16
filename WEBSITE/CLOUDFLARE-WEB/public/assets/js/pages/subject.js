@@ -953,12 +953,17 @@ customFullscreenBtn?.addEventListener("click", async (e) => {
     console.warn("Fullscreen toggle failed:", err);
   }
 });
-document.addEventListener("fullscreenchange", () => {
+function syncFullscreenUi() {
+  const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  const vc = document.getElementById("videoContainer");
+  if (vc) vc.classList.toggle("is-fullscreen", isFs);
   if (customFullscreenBtn) {
-    customFullscreenBtn.textContent = document.fullscreenElement ? "✕" : "⛶";
+    customFullscreenBtn.textContent = isFs ? "✕" : "⛶";
   }
   showCustomControlsTemporarily();
-});
+}
+document.addEventListener("fullscreenchange", syncFullscreenUi);
+document.addEventListener("webkitfullscreenchange", syncFullscreenUi);
 document.getElementById("videoContainer")?.addEventListener("mousemove", showCustomControlsTemporarily);
 document.getElementById("videoContainer")?.addEventListener("touchstart", showCustomControlsTemporarily, { passive: true });
 customPlayerBar?.addEventListener("click", (e) => e.stopPropagation());

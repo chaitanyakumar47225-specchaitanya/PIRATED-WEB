@@ -1,5 +1,4 @@
 import {
-  Timestamp,
   addDoc,
   collection,
   deleteDoc,
@@ -15,15 +14,14 @@ import {
 } from "https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js";
 import { db } from "../shared/firebase.js";
 import { APP } from "../shared/config.js";
-import { requireSession } from "../shared/auth.js";
-import { scanDriveCourse } from "../shared/drive.js";
+import { courseLabel, getAllowedCourses, loadCourseCatalog, registerCourseLabels, requireSession } from "../shared/auth.js";
+import { listRootDriveFolders, scanDriveCourse } from "../shared/drive.js";
 import {
   downloadJson,
   escapeHtml,
   formatDateTime,
   normalizeLoginId,
   randomCode,
-  safeExternalUrl,
   setStatus,
   sha256
 } from "../shared/utils.js";
@@ -33,6 +31,112 @@ const session = await requireSession({ adminOnly: true });
 if (!session) throw new Error("Administrator session required");
 fillUserUi(session.profile, session.course);
 wireCommonUi();
+
+let rootFolders = Array.isArray(session.catalog) && session.catalog.length
+  ? session.catalog.map((c) => ({ id: c.id, driveFolderId: c.driveFolderId || "", name: c.name || courseLabel(c.id) }))
+  : [
+      { id: "11_pcm", driveFolderId: APP.class11FolderId, name: "Class 11 PCM" },
+      { id: "12_pcm", driveFolderId: APP.class12FolderId, name: "Class 12 PCM" }
+    ];
+let usersByUid = new Map();
+
+function renderCourseCheckboxes(container, selectedCourses = [], coursePayments = {}) {
+  if (!container) return;
+  const selectedSet = new Set(selectedCourses);
+  const allFolderIds = new Set(rootFolders.map((f) => f.id));
+  const extraCourses = selectedCourses
+    .filter((cid) => cid && !allFolderIds.has(cid))
+    .map((cid) => ({ id: cid, name: courseLabel(cid), driveFolderId: "" }));
+  const rows = [...rootFolders, ...extraCourses];
+
+  container.innerHTML = rows.map((folder) => {
+    const checked = selectedSet.has(folder.id);
+    const pay = coursePayments?.[folder.id] || {};
+    const paid = pay.paid === true;
+    const amount = pay.amount || "";
+    return `
+      <div class="list-item" data-course-row="${escapeHtml(folder.id)}" style="flex-wrap:wrap; gap:10px; padding:10px 12px;">
+        <label class="checkbox" style="margin:0; flex:1 1 180px;">
+          <input type="checkbox" data-course-access="${escapeHtml(folder.id)}" ${checked ? "checked" : ""}>
+          <span><strong>${escapeHtml(folder.name)}</strong></span>
+        </label>
+        <label class="checkbox" style="margin:0;">
+          <input type="checkbox" data-course-paid="${escapeHtml(folder.id)}" ${paid ? "checked" : ""}>
+          <span>Paid</span>
+        </label>
+        <input class="input" type="text" inputmode="decimal" maxlength="20" placeholder="Amount (₹)" data-course-amount="${escapeHtml(folder.id)}" value="${escapeHtml(amount)}" style="width:120px; padding:6px 10px;">
+      </div>`;
+  }).join("");
+}
+
+function readCourseSelection(container) {
+  const courses = [];
+  const coursePayments = {};
+  if (!container) return { courses, coursePayments };
+  container.querySelectorAll("[data-course-row]").forEach((row) => {
+    const cid = row.dataset.courseRow;
+    const accessBox = row.querySelector("[data-course-access]");
+    const paidBox = row.querySelector("[data-course-paid]");
+    const amountInput = row.querySelector("[data-course-amount]");
+    if (accessBox?.checked) {
+      courses.push(cid);
+      coursePayments[cid] = {
+        paid: Boolean(paidBox?.checked),
+        amount: String(amountInput?.value || "").trim()
+      };
+    }
+  });
+  return { courses, coursePayments };
+}
+
+function populateDriveCourseSelect() {
+  const select = document.getElementById("driveCourse");
+  if (!select) return;
+  const previous = select.value;
+  select.innerHTML = rootFolders
+    .map((f) => `<option value="${escapeHtml(f.id)}">${escapeHtml(f.name)}</option>`)
+    .join("");
+  if (previous && rootFolders.some((f) => f.id === previous)) {
+    select.value = previous;
+  }
+}
+
+async function syncRootFoldersFromDrive(showStatus = false) {
+  const status = document.getElementById("driveStatus");
+  try {
+    const res = await listRootDriveFolders();
+    if (Array.isArray(res.folders) && res.folders.length) {
+      rootFolders = res.folders;
+      registerCourseLabels(rootFolders);
+      const batch = writeBatch(db);
+      rootFolders.forEach((folder) => {
+        batch.set(doc(db, "courses", folder.id), {
+          id: folder.id,
+          driveFolderId: folder.driveFolderId,
+          name: folder.name,
+          updatedAt: serverTimestamp(),
+          updatedBy: session.user.uid
+        }, { merge: true });
+      });
+      await batch.commit().catch((err) => console.warn("Could not save courses catalog:", err));
+      populateDriveCourseSelect();
+      renderCourseCheckboxes(document.getElementById("createUserCoursesList"), [rootFolders[0].id], {});
+      if (showStatus) {
+        setStatus(status, `Loaded ${rootFolders.length} folders from your root PIRATED Drive folder.`, "success");
+        showToast(`Found ${rootFolders.length} root folders.`, "success");
+      }
+      return true;
+    }
+  } catch (err) {
+    console.warn("Could not fetch root Drive folders:", err);
+    if (showStatus) {
+      setStatus(status, err.message || "Could not refresh root folders.", "error");
+    }
+  }
+  populateDriveCourseSelect();
+  renderCourseCheckboxes(document.getElementById("createUserCoursesList"), [rootFolders[0]?.id || "11_pcm"], {});
+  return false;
+}
 
 function activatePanel(name) {
   document.querySelectorAll("[data-admin-tab]").forEach((button) => button.classList.toggle("active", button.dataset.adminTab === name));
@@ -120,44 +224,6 @@ async function loadNotifications() {
   }
 }
 
-// Announcements
-
-document.getElementById("announcementForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const status = document.getElementById("announcementStatus");
-  const audience = audienceFromSelection(document.getElementById("announcementAudience").value);
-  try {
-    await addDoc(collection(db, "announcements"), {
-      title: document.getElementById("announcementTitle").value.trim(),
-      message: document.getElementById("announcementMessage").value.trim(),
-      audience: audience.audience,
-      courses: audience.courses,
-      active: true,
-      createdBy: session.user.uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    });
-    event.currentTarget.reset();
-    setStatus(status, "Announcement published.", "success");
-    await loadAnnouncements();
-  } catch (error) {
-    setStatus(status, error.message, "error");
-  }
-});
-
-async function loadAnnouncements() {
-  const container = document.getElementById("announcementList");
-  const snapshot = await getDocs(collection(db, "announcements"));
-  const items = snapshot.docs.map((item) => ({ id: item.id, ...item.data() })).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
-  if (!items.length) return renderEmpty(container, "No announcements", "Dashboard announcements appear here.");
-  container.innerHTML = items.map((item) => `<article class="list-item"><div class="list-item-main"><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.message)}</p><small>${formatDateTime(item.createdAt)}</small></div><div class="list-item-actions"><button class="button button-danger button-small" data-delete-announcement="${item.id}">Delete</button></div></article>`).join("");
-  container.querySelectorAll("[data-delete-announcement]").forEach((button) => button.addEventListener("click", async () => {
-    if (!confirm("Delete this announcement?")) return;
-    await deleteDoc(doc(db, "announcements", button.dataset.deleteAnnouncement));
-    await loadAnnouncements();
-  }));
-}
-
 // Private Drive synchronisation
 let driveRecords = [];
 const driveProgressCard = document.getElementById("driveProgressCard");
@@ -194,8 +260,14 @@ document.getElementById("scanDriveButton").addEventListener("click", async () =>
   updateDriveConnection("checking", "Checking private Drive", "Verifying Netlify secrets, service-account access, and the shared root folder.");
   updateDriveProgress({ phase: "authorizing", message: "Checking the secure connection…", scannedTotal: 0, batch: 0 });
 
+  const selectedFolder = rootFolders.find((f) => f.id === course);
   try {
-    driveRecords = await scanDriveCourse({ course, onProgress: updateDriveProgress });
+    driveRecords = await scanDriveCourse({
+      course,
+      folderId: selectedFolder?.driveFolderId || "",
+      courseName: selectedFolder?.name || "",
+      onProgress: updateDriveProgress
+    });
     updateDriveConnection("connected", "Private Drive connected", "The service account can read the assigned course folder and preserve its exact names.");
 
     if (!driveRecords.length) {
@@ -247,156 +319,22 @@ function renderDrivePreview() {
   container.innerHTML = driveRecords.slice(0, 40).map((item) => `<article class="list-item"><div class="list-item-main"><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml((item.path || []).join(" / "))}</small></div><span class="badge badge-success">${item.itemType === "file" ? "File" : "Folder"}</span></article>`).join("") + (driveRecords.length > 40 ? `<p class="field-help">Showing 40 of ${driveRecords.length} indexed items.</p>` : "");
 }
 
+document.getElementById("refreshRootFoldersButton")?.addEventListener("click", async () => {
+  const btn = document.getElementById("refreshRootFoldersButton");
+  setBusy(btn, true, "Refreshing…");
+  try {
+    await syncRootFoldersFromDrive(true);
+    await loadUsers();
+  } finally {
+    setBusy(btn, false);
+  }
+});
+
 document.getElementById("exportDriveButton").addEventListener("click", async () => {
   const course = document.getElementById("driveCourse").value;
   const snapshot = await getDocs(query(collection(db, "courseContent"), where("course", "==", course)));
   downloadJson(`pirated-web-${course}-drive-index.json`, snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
 });
-
-// Tests
-
-document.getElementById("testQuestions").value = JSON.stringify([
-  { id: "q1", text: "Example question", options: ["Option A", "Option B", "Option C", "Option D"], correctIndex: 0, marks: 4, explanation: "Explain the answer here." }
-], null, 2);
-
-document.getElementById("testForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const status = document.getElementById("testStatus");
-  try {
-    const rawQuestions = JSON.parse(document.getElementById("testQuestions").value);
-    if (!Array.isArray(rawQuestions) || !rawQuestions.length) throw new Error("Questions JSON must be a non-empty array.");
-    const ids = new Set();
-    rawQuestions.forEach((question, index) => {
-      if (!question.id || ids.has(question.id)) throw new Error(`Question ${index + 1} needs a unique id.`);
-      ids.add(question.id);
-      if (!question.text || !Array.isArray(question.options) || question.options.length < 2) throw new Error(`Question ${index + 1} is incomplete.`);
-      if (!Number.isInteger(question.correctIndex) || question.correctIndex < 0 || question.correctIndex >= question.options.length) throw new Error(`Question ${index + 1} has an invalid correctIndex.`);
-    });
-    const publicQuestions = rawQuestions.map(({ id, text, options, marks = 1 }) => ({ id, text, options, marks: Number(marks) }));
-    const correctAnswers = Object.fromEntries(rawQuestions.map((question) => [question.id, {
-      correctIndex: Number(question.correctIndex),
-      explanation: question.explanation || "",
-      marks: Number(question.marks || 1)
-    }]));
-    const totalMarks = publicQuestions.reduce((sum, question) => sum + question.marks, 0);
-    const testRef = doc(collection(db, "tests"));
-    const keyRef = doc(db, "testKeys", testRef.id);
-    const startDate = new Date(document.getElementById("testStart").value);
-    const endDate = new Date(document.getElementById("testEnd").value);
-    if (!(startDate < endDate)) throw new Error("End time must be later than start time.");
-    const batch = writeBatch(db);
-    batch.set(testRef, {
-      title: document.getElementById("testName").value.trim(),
-      course: document.getElementById("testCourse").value,
-      subject: document.getElementById("testSubject").value.trim(),
-      durationMinutes: Number(document.getElementById("testDuration").value),
-      startAt: Timestamp.fromDate(startDate),
-      endAt: Timestamp.fromDate(endDate),
-      questions: publicQuestions,
-      totalMarks,
-      published: document.getElementById("testPublished").checked,
-      questionPdfUrl: safeExternalUrl(document.getElementById("questionPdfUrl").value),
-      solutionPdfUrl: safeExternalUrl(document.getElementById("solutionPdfUrl").value),
-      createdBy: session.user.uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    });
-    batch.set(keyRef, { testId: testRef.id, correctAnswers, createdBy: session.user.uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-    await batch.commit();
-    event.currentTarget.reset();
-    setStatus(status, "Test created securely. Correct answers are in testKeys.", "success");
-    await loadTests();
-  } catch (error) {
-    console.error(error);
-    setStatus(status, error.message || "Test creation failed.", "error");
-  }
-});
-
-async function loadTests() {
-  const container = document.getElementById("adminTestList");
-  const snapshot = await getDocs(collection(db, "tests"));
-  const tests = snapshot.docs.map((item) => ({ id: item.id, ...item.data() })).sort((a, b) => (b.startAt?.toMillis?.() || 0) - (a.startAt?.toMillis?.() || 0));
-  if (!tests.length) return renderEmpty(container, "No tests", "Created tests appear here.");
-  container.innerHTML = tests.map((test) => `<article class="list-item"><div class="list-item-main"><div><span class="badge ${test.published ? "badge-success" : ""}">${test.published ? "published" : "draft"}</span><span class="pill">${escapeHtml(test.course)}</span></div><strong>${escapeHtml(test.title)}</strong><p>${escapeHtml(test.subject)} · ${test.totalMarks} marks</p><small>${formatDateTime(test.startAt)}</small></div><div class="list-item-actions"><button class="button button-secondary button-small" data-toggle-test="${test.id}" data-published="${test.published === true}">${test.published ? "Unpublish" : "Publish"}</button><button class="button button-danger button-small" data-delete-test="${test.id}">Delete</button></div></article>`).join("");
-  container.querySelectorAll("[data-toggle-test]").forEach((button) => button.addEventListener("click", async () => {
-    await updateDoc(doc(db, "tests", button.dataset.toggleTest), { published: button.dataset.published !== "true", updatedAt: serverTimestamp() });
-    await loadTests();
-  }));
-  container.querySelectorAll("[data-delete-test]").forEach((button) => button.addEventListener("click", async () => {
-    if (!confirm("Delete this test and its answer key? Existing attempts are retained for audit.")) return;
-    const batch = writeBatch(db);
-    batch.delete(doc(db, "tests", button.dataset.deleteTest));
-    batch.delete(doc(db, "testKeys", button.dataset.deleteTest));
-    await batch.commit();
-    await loadTests();
-  }));
-}
-
-// Grading
-
-document.getElementById("refreshAttempts").addEventListener("click", loadAttempts);
-async function loadAttempts() {
-  const container = document.getElementById("attemptList");
-  const snapshot = await getDocs(collection(db, "testAttempts"));
-  const attempts = snapshot.docs.map((item) => ({ id: item.id, ...item.data() })).filter((item) => item.status === "submitted").sort((a, b) => (b.submittedAt?.toMillis?.() || 0) - (a.submittedAt?.toMillis?.() || 0));
-  if (!attempts.length) return renderEmpty(container, "No ungraded attempts", "Submitted attempts appear here.");
-  container.innerHTML = attempts.map((attempt) => `<article class="list-item"><div class="list-item-main"><strong>${escapeHtml(attempt.userLoginId || attempt.userUid)}</strong><p>Test: ${escapeHtml(attempt.testId)} · ${escapeHtml(attempt.course)}</p><small>${formatDateTime(attempt.submittedAt)}</small></div><button class="button button-small" data-grade-attempt="${attempt.id}">Grade</button></article>`).join("");
-  container.querySelectorAll("[data-grade-attempt]").forEach((button) => button.addEventListener("click", async () => {
-    setBusy(button, true, "Grading…");
-    try {
-      await gradeAttempt(button.dataset.gradeAttempt);
-      showToast("Attempt graded.", "success");
-      await loadAttempts();
-    } catch (error) {
-      console.error(error);
-      showToast(error.message || "Grading failed.", "error");
-      setBusy(button, false);
-    }
-  }));
-}
-
-async function gradeAttempt(attemptId) {
-  const attemptRef = doc(db, "testAttempts", attemptId);
-  const attemptSnapshot = await getDoc(attemptRef);
-  if (!attemptSnapshot.exists()) throw new Error("Attempt not found.");
-  const attempt = attemptSnapshot.data();
-  const [testSnapshot, keySnapshot] = await Promise.all([
-    getDoc(doc(db, "tests", attempt.testId)),
-    getDoc(doc(db, "testKeys", attempt.testId))
-  ]);
-  if (!testSnapshot.exists() || !keySnapshot.exists()) throw new Error("Test or answer key missing.");
-  const test = testSnapshot.data();
-  const keys = keySnapshot.data().correctAnswers || {};
-  let score = 0;
-  const analysis = (test.questions || []).map((question) => {
-    const selectedIndex = attempt.responses?.[question.id] ?? null;
-    const key = keys[question.id] || {};
-    const correct = selectedIndex === key.correctIndex;
-    if (correct) score += Number(key.marks || question.marks || 1);
-    return {
-      questionId: question.id,
-      text: question.text,
-      selectedIndex,
-      selectedText: selectedIndex === null ? "Not answered" : question.options?.[selectedIndex] ?? "Unknown option",
-      correctIndex: key.correctIndex,
-      correctText: question.options?.[key.correctIndex] ?? "",
-      correct,
-      marksAwarded: correct ? Number(key.marks || question.marks || 1) : 0,
-      explanation: key.explanation || ""
-    };
-  });
-  const totalMarks = Number(test.totalMarks || 0);
-  await updateDoc(attemptRef, {
-    status: "graded",
-    score,
-    totalMarks,
-    percentage: totalMarks ? (score / totalMarks) * 100 : 0,
-    analysis,
-    gradedBy: session.user.uid,
-    gradedAt: serverTimestamp(),
-    updatedAt: serverTimestamp()
-  });
-}
 
 // Referrals
 
@@ -417,21 +355,22 @@ async function loadReferrals() {
 
 const userForm = document.getElementById("userForm");
 const userRole = document.getElementById("userRole");
-const userCourse = document.getElementById("userCourse");
 const userCourseHelp = document.getElementById("userCourseHelp");
+const createUserCoursesField = document.getElementById("createUserCoursesField");
+const createUserCoursesList = document.getElementById("createUserCoursesList");
 const credentialModal = document.getElementById("credentialModal");
+const editUserModal = document.getElementById("editUserModal");
+const editUserForm = document.getElementById("editUserForm");
+const editUserCoursesList = document.getElementById("editUserCoursesList");
 let visibleCredentials = null;
 
 function syncUserCourseOptions() {
   const admin = userRole.value === "admin";
+  if (createUserCoursesField) createUserCoursesField.hidden = admin;
   if (admin) {
-    userCourse.innerHTML = '<option value="admin_11x12_pcm">Both Class 11 and Class 12</option>';
-    userCourseHelp.textContent = "Administrators can select either course after signing in.";
+    userCourseHelp.textContent = "Administrators have access to all courses (must be provisioned in Firebase Console).";
   } else {
-    const previous = ["11_pcm", "12_pcm"].includes(userCourse.value) ? userCourse.value : "11_pcm";
-    userCourse.innerHTML = '<option value="11_pcm">Class 11 PCM</option><option value="12_pcm">Class 12 PCM</option>';
-    userCourse.value = previous;
-    userCourseHelp.textContent = "Students receive access only to their selected course.";
+    userCourseHelp.textContent = "Select one or more root Drive folders and mark payment per course. You can edit access and payments anytime.";
   }
 }
 
@@ -440,7 +379,7 @@ syncUserCourseOptions();
 
 async function adminUserRequest(action, payload = {}) {
   const idToken = await session.user.getIdToken(true);
-  const response = await fetch("/.netlify/functions/admin-users", {
+  const response = await fetch("/api/admin/users", {
     method: "POST",
     headers: {
       authorization: `Bearer ${idToken}`,
@@ -454,10 +393,8 @@ async function adminUserRequest(action, payload = {}) {
 }
 
 function courseDisplay(course) {
-  if (course === "11_pcm") return "Class 11 PCM";
-  if (course === "12_pcm") return "Class 12 PCM";
-  if (course === "admin_11x12_pcm") return "Both courses";
-  return course || "Unassigned";
+  if (course === "admin_11x12_pcm") return "All courses";
+  return courseLabel(course);
 }
 
 function openCredentialModal(credentials) {
@@ -465,7 +402,10 @@ function openCredentialModal(credentials) {
   document.getElementById("credentialLoginId").textContent = credentials.loginId || "—";
   document.getElementById("credentialPassword").textContent = credentials.temporaryPassword || "—";
   document.getElementById("credentialName").textContent = credentials.name || "—";
-  document.getElementById("credentialRoleCourse").textContent = `${credentials.role === "admin" ? "Administrator" : "Student"} · ${courseDisplay(credentials.course)}`;
+  const courseList = Array.isArray(credentials.courses) && credentials.courses.length
+    ? credentials.courses.map(courseDisplay).join(", ")
+    : courseDisplay(credentials.course);
+  document.getElementById("credentialRoleCourse").textContent = `${credentials.role === "admin" ? "Administrator" : "Student"} · ${courseList}`;
   setStatus(document.getElementById("credentialStatus"));
   credentialModal.hidden = false;
   document.body.classList.add("modal-open");
@@ -477,6 +417,31 @@ function closeCredentialModal() {
   credentialModal.hidden = true;
   document.body.classList.remove("modal-open");
   document.getElementById("createUserButton").focus();
+}
+
+function openEditUserModal(user) {
+  if (!user || !editUserModal) return;
+  document.getElementById("editUserUid").value = user.uid;
+  document.getElementById("editUserModalTitle").textContent = `Edit ${user.name || user.loginId || "user"}`;
+  document.getElementById("editUserName").value = user.name || "";
+  document.getElementById("editUserPhone").value = user.phone || "";
+  document.getElementById("editUserEmail").value = user.contactEmail || "";
+  const assigned = Array.isArray(user.courses) && user.courses.length
+    ? user.courses
+    : (user.course ? [user.course] : []);
+  const payments = user.coursePayments && typeof user.coursePayments === "object"
+    ? user.coursePayments
+    : (assigned.length === 1 ? { [assigned[0]]: { paid: user.paymentPaid === true, amount: user.paymentAmount || "" } } : {});
+  renderCourseCheckboxes(editUserCoursesList, assigned, payments);
+  setStatus(document.getElementById("editUserStatus"));
+  editUserModal.hidden = false;
+  document.body.classList.add("modal-open");
+}
+
+function closeEditUserModal() {
+  if (!editUserModal) return;
+  editUserModal.hidden = true;
+  document.body.classList.remove("modal-open");
 }
 
 async function copyCredentialText(value, successMessage) {
@@ -494,8 +459,14 @@ document.getElementById("doneCredentialModal").addEventListener("click", closeCr
 credentialModal.addEventListener("click", (event) => {
   if (event.target === credentialModal) closeCredentialModal();
 });
+document.getElementById("closeEditUserModal")?.addEventListener("click", closeEditUserModal);
+document.getElementById("cancelEditUserModal")?.addEventListener("click", closeEditUserModal);
+editUserModal?.addEventListener("click", (event) => {
+  if (event.target === editUserModal) closeEditUserModal();
+});
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !credentialModal.hidden) closeCredentialModal();
+  if (event.key === "Escape" && editUserModal && !editUserModal.hidden) closeEditUserModal();
 });
 document.getElementById("copyLoginId").addEventListener("click", () => copyCredentialText(visibleCredentials?.loginId, "Login ID copied."));
 document.getElementById("copyTemporaryPassword").addEventListener("click", () => copyCredentialText(visibleCredentials?.temporaryPassword, "Temporary password copied."));
@@ -511,16 +482,26 @@ userForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const status = document.getElementById("userStatus");
   const button = document.getElementById("createUserButton");
+  const { courses, coursePayments } = readCourseSelection(createUserCoursesList);
+  if (userRole.value !== "admin" && !courses.length) {
+    setStatus(status, "Select at least one course folder for the student.", "error");
+    return;
+  }
   setBusy(button, true, "Generating…");
   setStatus(status);
   try {
     const result = await adminUserRequest("create", {
       name: document.getElementById("userName").value.trim(),
+      phone: document.getElementById("userPhone").value.trim(),
+      contactEmail: document.getElementById("userEmail").value.trim(),
       role: userRole.value,
-      course: userCourse.value
+      course: courses[0] || "11_pcm",
+      courses,
+      coursePayments
     });
     userForm.reset();
     syncUserCourseOptions();
+    renderCourseCheckboxes(createUserCoursesList, [rootFolders[0]?.id || "11_pcm"], {});
     setStatus(status, "Account created. Copy the temporary credentials from the secure popup.", "success");
     openCredentialModal(result.credentials);
     await loadUsers();
@@ -532,13 +513,67 @@ userForm.addEventListener("submit", async (event) => {
   }
 });
 
+editUserForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const uid = document.getElementById("editUserUid").value;
+  const status = document.getElementById("editUserStatus");
+  const button = document.getElementById("saveEditUserButton");
+  const { courses, coursePayments } = readCourseSelection(editUserCoursesList);
+  if (!courses.length) {
+    setStatus(status, "Select at least one course folder.", "error");
+    return;
+  }
+  setBusy(button, true, "Saving…");
+  setStatus(status);
+  try {
+    await adminUserRequest("updateUser", {
+      uid,
+      name: document.getElementById("editUserName").value.trim(),
+      phone: document.getElementById("editUserPhone").value.trim(),
+      contactEmail: document.getElementById("editUserEmail").value.trim(),
+      courses,
+      coursePayments
+    });
+    showToast("User access and payments updated.", "success");
+    closeEditUserModal();
+    await loadUsers();
+  } catch (error) {
+    console.error(error);
+    setStatus(status, error.message || "Could not update user.", "error");
+  } finally {
+    setBusy(button, false);
+  }
+});
+
 document.getElementById("refreshUsers").addEventListener("click", loadUsers);
 async function loadUsers() {
   const container = document.getElementById("adminUserList");
   const snapshot = await getDocs(collection(db, "users"));
   const users = snapshot.docs.map((item) => ({ uid: item.id, ...item.data() })).sort((a, b) => String(a.loginId).localeCompare(String(b.loginId), undefined, { numeric: true }));
+  usersByUid = new Map(users.map((u) => [u.uid, u]));
   if (!users.length) return renderEmpty(container, "No user profiles", "Create the first student account above.");
-  container.innerHTML = users.map((user) => `<article class="list-item"><div class="list-item-main"><div><span class="badge ${user.active && !user.suspended ? "badge-success" : "badge-danger"}">${user.active && !user.suspended ? "active" : "suspended"}</span><span class="pill">${escapeHtml(user.role)}</span></div><strong>${escapeHtml(user.loginId || user.uid)}</strong><p>${escapeHtml(user.name || "Unnamed")} · ${escapeHtml(courseDisplay(user.course))}</p><small>Firebase UID: ${escapeHtml(user.uid)}</small></div><div class="list-item-actions">${user.role === "student" ? `<button class="button button-secondary button-small" data-issue-code="${user.uid}">Issue referral code</button>` : ""}<button class="button button-secondary button-small" data-reset-user="${user.uid}" data-user-login="${escapeHtml(user.loginId || user.uid)}">Reset password</button>${user.uid !== session.user.uid ? `<button class="button ${user.suspended ? "button-success" : "button-danger"} button-small" data-toggle-user="${user.uid}" data-suspended="${user.suspended === true}">${user.suspended ? "Unsuspend" : "Suspend"}</button>` : ""}</div></article>`).join("");
+  container.innerHTML = users.map((user) => {
+    const assigned = user.role === "admin"
+      ? []
+      : (Array.isArray(user.courses) && user.courses.length ? user.courses : (user.course ? [user.course] : []));
+    const courseBadges = assigned.map((cid) => {
+      const p = user.coursePayments?.[cid];
+      const paid = p ? p.paid === true : (assigned.length === 1 && user.paymentPaid === true);
+      const amt = p ? (p.amount || "") : (assigned.length === 1 ? (user.paymentAmount || "") : "");
+      const statusText = paid ? (amt ? `Paid ₹${amt}` : "Paid") : "Unpaid";
+      return `<span class="badge ${paid ? "badge-success" : "badge-warning"}">${escapeHtml(courseDisplay(cid))} · ${escapeHtml(statusText)}</span>`;
+    }).join(" ");
+    const contactParts = [];
+    if (user.phone) contactParts.push(`Phone: ${escapeHtml(user.phone)}`);
+    if (user.contactEmail) contactParts.push(`Email: ${escapeHtml(user.contactEmail)}`);
+    const contactLine = contactParts.length ? `<small style="display:block; margin-top:2px;">${contactParts.join(" · ")}</small>` : "";
+    return `<article class="list-item"><div class="list-item-main"><div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:4px;"><span class="badge ${user.active && !user.suspended ? "badge-success" : "badge-danger"}">${user.active && !user.suspended ? "active" : "suspended"}</span><span class="pill">${escapeHtml(user.role)}</span>${courseBadges}</div><strong>${escapeHtml(user.loginId || user.uid)}</strong><p>${escapeHtml(user.name || "Unnamed")}</p>${contactLine}<small>Firebase UID: ${escapeHtml(user.uid)}</small></div><div class="list-item-actions">${user.role === "student" ? `<button class="button button-small" data-edit-user="${user.uid}">Edit access &amp; payment</button><button class="button button-secondary button-small" data-issue-code="${user.uid}">Issue referral code</button>` : ""}<button class="button button-secondary button-small" data-reset-user="${user.uid}" data-user-login="${escapeHtml(user.loginId || user.uid)}">Reset password</button>${user.uid !== session.user.uid ? `<button class="button ${user.suspended ? "button-success" : "button-danger"} button-small" data-toggle-user="${user.uid}" data-suspended="${user.suspended === true}">${user.suspended ? "Unsuspend" : "Suspend"}</button><button class="button button-danger button-small" data-delete-user="${user.uid}" data-user-login="${escapeHtml(user.loginId || user.uid)}">Remove</button>` : ""}</div></article>`;
+  }).join("");
+
+  container.querySelectorAll("[data-edit-user]").forEach((button) => button.addEventListener("click", () => {
+    const target = usersByUid.get(button.dataset.editUser);
+    if (target) openEditUserModal(target);
+  }));
 
   container.querySelectorAll("[data-issue-code]").forEach((button) => button.addEventListener("click", async () => {
     setBusy(button, true, "Issuing…");
@@ -555,7 +590,7 @@ async function loadUsers() {
       batch.set(privateRef, { code, used: false, issuedAt: serverTimestamp(), issuedBy: session.user.uid });
       batch.set(doc(db, "referralCodes", hash), { targetUid: button.dataset.issueCode, active: true, used: false, createdAt: serverTimestamp(), createdBy: session.user.uid });
       await batch.commit();
-      prompt("Copy this one-time referral security code. It is also visible to the target user in Account.", code);
+      prompt("Copy this one-time referral security code. It is now visible to the user in Account.", code);
     } catch (error) {
       showToast(error.message || "Code issue failed.", "error");
     } finally {
@@ -588,6 +623,20 @@ async function loadUsers() {
       await loadUsers();
     } catch (error) {
       showToast(error.message || "Account status update failed.", "error");
+      setBusy(button, false);
+    }
+  }));
+
+  container.querySelectorAll("[data-delete-user]").forEach((button) => button.addEventListener("click", async () => {
+    const label = button.dataset.userLogin || button.dataset.deleteUser;
+    if (!confirm(`Permanently remove user "${label}"? This deletes their login account and profile and cannot be undone.`)) return;
+    setBusy(button, true, "Removing…");
+    try {
+      await adminUserRequest("delete", { uid: button.dataset.deleteUser });
+      showToast("User removed permanently.", "success");
+      await loadUsers();
+    } catch (error) {
+      showToast(error.message || "User removal failed.", "error");
       setBusy(button, false);
     }
   }));
@@ -625,11 +674,9 @@ document.getElementById("settingsForm").addEventListener("submit", async (event)
   }
 });
 
+await syncRootFoldersFromDrive(false);
 await Promise.allSettled([
   loadNotifications(),
-  loadAnnouncements(),
-  loadTests(),
-  loadAttempts(),
   loadReferrals(),
   loadUsers(),
   loadSettings()

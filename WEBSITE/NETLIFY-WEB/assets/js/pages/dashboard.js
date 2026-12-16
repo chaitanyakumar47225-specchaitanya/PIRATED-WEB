@@ -1,9 +1,12 @@
 import { formatMediaTime } from "../shared/video.js";
+import { isVideoFile } from "../shared/drive.js";
+import { ENCODED_SPEED_MULTIPLIER, computeVideoStats, formatBacklogHours, getInitialProgressMap } from "../shared/progress.js";
 import { collection, doc, getDoc, getDocs, query, where } from "https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js";
 import { db } from "../shared/firebase.js";
 import {
+  courseLabel,
   requireSession,
-  setAdminSelectedCourse
+  setSelectedCourse
 } from "../shared/auth.js";
 import { subscribeRelevantNotifications, getReadNotificationIds } from "../shared/notifications.js";
 import { escapeHtml, formatDate, formatDateTime } from "../shared/utils.js";
@@ -14,17 +17,22 @@ if (!session) throw new Error("Session required");
 fillUserUi(session.profile, session.course);
 wireCommonUi();
 
-if (session.profile.role === "admin") {
-  const buttons = Array.from(document.querySelectorAll("[data-admin-course]"));
+const switcherWrap = document.getElementById("courseSwitcherWrap");
+const switcherButtons = document.getElementById("courseSwitcherButtons");
+const availableCourses = session.allowedCourses || [session.course];
+if (switcherWrap && switcherButtons && availableCourses.length > 1) {
+  switcherWrap.hidden = false;
+  switcherButtons.innerHTML = availableCourses.map((cid) => {
+    const active = cid === session.course;
+    return `<button class="segment-button${active ? " active" : ""}" type="button" data-course-choice="${escapeHtml(cid)}" aria-pressed="${active}">${escapeHtml(courseLabel(cid))}</button>`;
+  }).join("");
+  const buttons = Array.from(switcherButtons.querySelectorAll("[data-course-choice]"));
   buttons.forEach((button) => {
-    const active = button.dataset.adminCourse === session.course;
-    button.classList.toggle("active", active);
-    button.setAttribute("aria-pressed", String(active));
     button.addEventListener("click", () => {
-      const nextCourse = button.dataset.adminCourse;
+      const nextCourse = button.dataset.courseChoice;
       if (!nextCourse || nextCourse === session.course) return;
       buttons.forEach((item) => { item.disabled = true; });
-      setAdminSelectedCourse(nextCourse);
+      setSelectedCourse(nextCourse);
       location.reload();
     });
   });
@@ -59,39 +67,65 @@ subscribeRelevantNotifications(session, (items) => {
 });
 
 
-async function loadAnnouncements() {
-  const container = document.getElementById("announcementList");
+
+
+async function loadCourseProgressAndBacklog() {
+  const countEl = document.getElementById("dashCompletedCount");
+  const pctEl = document.getElementById("dashCompletedPercent");
+  const barEl = document.getElementById("dashProgressBar");
+  const backlogEl = document.getElementById("dashBacklogHours");
+  const speedsEl = document.getElementById("dashBacklogSpeeds");
+  const watchedEl = document.getElementById("dashWatchedHours");
+  const noteEl = document.getElementById("dashBacklogNote");
+  if (!countEl || !backlogEl) return;
+
   try {
-    const announcements = new Map();
-    const allSnapshot = await getDocs(query(collection(db, "announcements"), where("audience", "==", "all"), where("active", "==", true)));
-    allSnapshot.forEach((item) => announcements.set(item.id, { id: item.id, ...item.data() }));
-    const courseSnapshot = await getDocs(query(collection(db, "announcements"), where("courses", "array-contains", session.course), where("active", "==", true)));
-    courseSnapshot.forEach((item) => announcements.set(item.id, { id: item.id, ...item.data() }));
-    const items = Array.from(announcements.values())
-      .filter((item) => item.active !== false)
-      .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0))
-      .slice(0, 5);
-    if (!items.length) {
-      container.innerHTML = '<div class="empty-state"><div class="empty-icon">○</div><h3>No announcements</h3><p>Administrator announcements will appear here.</p></div>';
-      return;
+    const progressMap = getInitialProgressMap(session);
+    const snap = await getDocs(query(collection(db, "courseContent"), where("course", "==", session.course)));
+    const videos = [];
+    snap.forEach((docSnap) => {
+      const item = docSnap.data();
+      if (item.itemType !== "folder" && item.itemType !== "course-root" && isVideoFile(item)) {
+        videos.push(item);
+      }
+    });
+
+    const stats = computeVideoStats(videos, progressMap);
+    countEl.textContent = `${stats.completedVideos} / ${stats.totalVideos}`;
+    pctEl.textContent = `${stats.percentComplete}% completed (${stats.remainingVideos} left)`;
+    if (barEl) barEl.style.width = `${stats.percentComplete}%`;
+
+    backlogEl.textContent = stats.backlogSeconds < 60 ? "0m" : formatBacklogHours(stats.backlogSeconds);
+    if (stats.backlogSeconds < 60) {
+      speedsEl.textContent = "All caught up!";
+    } else {
+      const at15 = formatBacklogHours(stats.backlogSeconds / 1.5);
+      const at2 = formatBacklogHours(stats.backlogSeconds / 2);
+      speedsEl.textContent = `${at15} at 1.5× · ${at2} at 2×`;
     }
-    container.innerHTML = items.map((item) => `<article class="list-item"><div class="list-item-main"><strong>${escapeHtml(item.title || "Announcement")}</strong><p>${escapeHtml(item.message || "")}</p><small>${formatDateTime(item.createdAt)}</small></div></article>`).join("");
-  } catch (error) {
-    console.error(error);
-    container.innerHTML = '<div class="empty-state"><h3>Announcements are unavailable</h3><p>Please refresh the page or contact the administrator.</p></div>';
+
+    watchedEl.textContent = formatBacklogHours(stats.watchedSeconds);
+    noteEl.textContent = stats.estimatedCount > 0
+      ? `of ${formatBacklogHours(stats.totalDurationSeconds)} total (est. until Admin Drive Sync)`
+      : `of ${formatBacklogHours(stats.totalDurationSeconds)} total · Cloud synced`;
+  } catch (err) {
+    console.warn("Could not calculate course progress/backlog:", err);
+    if (pctEl) pctEl.textContent = "Progress unavailable";
   }
 }
-
-loadAnnouncements();
-
+void loadCourseProgressAndBacklog();
 
 function loadContinueWatching() {
   const section = document.getElementById("continueWatchingSection");
   if (!section) return;
   try {
-    const raw = localStorage.getItem("pw_last_watched");
-    if (!raw) return;
-    const item = JSON.parse(raw);
+    const localRaw = localStorage.getItem("pw_last_watched");
+    const localItem = localRaw ? JSON.parse(localRaw) : null;
+    const cloudItem = session.profile?.lastWatched || null;
+    const item = (cloudItem && Number(cloudItem.updatedAt || 0) > Number(localItem?.updatedAt || 0))
+      ? cloudItem
+      : (localItem || cloudItem);
+    if (!item) return;
     if (!item || !item.fileId || !item.title) return;
     if (session.course !== item.course && session.profile.role !== "admin") return;
 
@@ -101,7 +135,7 @@ function loadContinueWatching() {
     const time = Number(item.time || 0);
     const progress = Math.min(100, Math.max(0, Math.round((time / duration) * 100)));
     document.getElementById("continueProgressBar").style.width = `${progress}%`;
-    document.getElementById("continueTimeText").textContent = `${formatMediaTime(time)} of ${formatMediaTime(duration)} (${progress}% completed)`;
+    document.getElementById("continueTimeText").textContent = `${formatMediaTime(time * ENCODED_SPEED_MULTIPLIER)} of ${formatMediaTime(duration * ENCODED_SPEED_MULTIPLIER)} (${progress}% completed)`;
 
     const resumeBtn = document.getElementById("continueResumeButton");
     resumeBtn.href = `/subject.html?folder=${encodeURIComponent(item.parentFolderId || "")}&open=${encodeURIComponent(item.fileId)}&resume=${time}`;

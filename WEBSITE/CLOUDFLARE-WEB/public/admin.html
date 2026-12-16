@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#07111f">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <title>Admin panel | PIRATED WEB</title>
-  <link rel="stylesheet" href="/assets/css/app.css?v=8.14.1">
-  <script type="module" src="/assets/js/pages/admin.js?v=8.14.1" defer></script>
+  <link rel="stylesheet" href="/assets/css/app.css?v=8.15.0">
+  <script type="module" src="/assets/js/pages/admin.js?v=8.15.0" defer></script>
 </head>
 <body>
 <div class="site-shell">
@@ -18,7 +18,7 @@
   <div class="topbar-actions">
     <button class="back-button" type="button" data-back="/dashboard.html" aria-label="Go back">←</button>
     <a class="brand" href="/dashboard.html" aria-label="PIRATED WEB dashboard">
-      <span class="brand-mark brand-mark-emblem" aria-hidden="true"><img src="/favicon.svg?v=8.14.1" alt="" width="38" height="38"></span>
+      <span class="brand-mark brand-mark-emblem" aria-hidden="true"><img src="/favicon.svg?v=8.15.0" alt="" width="38" height="38"></span>
       <span class="brand-copy"><small>Student learning portal</small><strong>PIRATED WEB</strong></span>
     </a>
   </div>
@@ -31,11 +31,10 @@
 
 <main id="main" class="page">
 
-<section class="page-heading"><p class="eyebrow">Administrator</p><h1>Admin panel</h1><p>Manage notifications, announcements, course content, referrals, user profiles, and application settings.</p></section>
+<section class="page-heading"><p class="eyebrow">Administrator</p><h1>Admin panel</h1><p>Manage notifications, course content, referrals, user profiles, and application settings.</p></section>
 <div class="admin-layout">
   <nav class="card admin-nav" aria-label="Admin sections">
     <button class="active" type="button" data-admin-tab="notifications">Notifications</button>
-    <button type="button" data-admin-tab="announcements">Announcements</button>
     <button type="button" data-admin-tab="drive">Drive index</button>
     <button type="button" data-admin-tab="referrals">Referrals</button>
     <button type="button" data-admin-tab="users">Users</button>
@@ -52,12 +51,6 @@
         <button class="button" id="publishNotificationButton" type="submit">Publish notification</button><div class="status" id="notificationStatus"></div>
       </form>
       <div class="section"><div class="section-header"><h3>Sent notifications</h3><button class="button button-secondary button-small" id="refreshNotifications" type="button">Refresh</button></div><div id="adminNotificationList" class="list"></div></div>
-    </section>
-
-    <section class="card" data-admin-panel="announcements" hidden>
-      <div class="section-header"><div><p class="eyebrow">Dashboard messages</p><h2>Create announcement</h2></div></div>
-      <form id="announcementForm" class="form"><div class="field"><label for="announcementTitle">Title</label><input class="input" id="announcementTitle" required></div><div class="field"><label for="announcementMessage">Message</label><textarea class="textarea" id="announcementMessage" required></textarea></div><div class="field"><label for="announcementAudience">Audience</label><select class="select" id="announcementAudience"><option value="all">Everyone</option><option value="11_pcm">Class 11</option><option value="12_pcm">Class 12</option><option value="both">Both courses</option></select></div><button class="button" type="submit">Publish announcement</button><div class="status" id="announcementStatus"></div></form>
-      <div class="section"><div id="announcementList" class="list"></div></div>
     </section>
 
     <section class="card admin-workspace" data-admin-panel="drive" hidden>

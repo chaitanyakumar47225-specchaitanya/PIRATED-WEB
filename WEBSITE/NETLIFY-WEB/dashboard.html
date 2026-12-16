@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#07111f">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <title>Dashboard | PIRATED WEB</title>
-  <link rel="stylesheet" href="/assets/css/app.css?v=8.5.0">
-  <script type="module" src="/assets/js/pages/dashboard.js?v=8.5.0" defer></script>
+  <link rel="stylesheet" href="/assets/css/app.css?v=8.15.0">
+  <script type="module" src="/assets/js/pages/dashboard.js?v=8.15.0" defer></script>
 </head>
 <body>
 <div class="site-shell">
@@ -18,7 +18,7 @@
   <div class="topbar-actions">
     
     <a class="brand" href="/dashboard.html" aria-label="PIRATED WEB dashboard">
-      <span class="brand-mark" aria-hidden="true">PW</span>
+      <span class="brand-mark brand-mark-emblem" aria-hidden="true"><img src="/favicon.svg?v=8.15.0" alt="" width="38" height="38"></span>
       <span class="brand-copy"><small>Student learning portal</small><strong>PIRATED WEB</strong></span>
     </a>
   </div>
@@ -33,22 +33,45 @@
 
 <section class="hero">
   <div class="hero-row">
-    <div><p class="eyebrow">Learning dashboard</p><h1>Welcome, <span data-user-name>User</span>!</h1><p>Continue learning, review tests, read notifications, and manage your account from one place.</p></div>
-    <div class="hero-actions admin-hero-actions" data-admin-only hidden>
-      <div class="course-switcher" aria-label="Select the course to view">
+    <div><p class="eyebrow">Learning dashboard</p><h1>Welcome, <span data-user-name>User</span>!</h1><p>Continue learning, read notifications, and manage your account from one place.</p></div>
+    <div class="hero-actions admin-hero-actions">
+      <div class="course-switcher" id="courseSwitcherWrap" aria-label="Select the course to view" hidden>
         <span class="label">Viewing course</span>
-        <div class="segmented-control" role="group" aria-label="Viewing course">
+        <div class="segmented-control" id="courseSwitcherButtons" role="group" aria-label="Viewing course">
           <button class="segment-button" type="button" data-admin-course="11_pcm" aria-pressed="false">Class 11</button>
           <button class="segment-button" type="button" data-admin-course="12_pcm" aria-pressed="false">Class 12</button>
         </div>
       </div>
-      <a class="button button-secondary" href="/admin.html">Admin panel</a>
+      <a class="button button-secondary" href="/admin.html" data-admin-only hidden>Admin panel</a>
     </div>
   </div>
 </section>
 <section class="section grid grid-2">
   <article class="card"><p class="label">Current course</p><h2 data-user-course>Course</h2><p id="courseDescription">Physics, Chemistry, Mathematics and English resources.</p><div class="pill"><span data-user-login></span> · <span data-user-role></span></div></article>
   <article class="card"><p class="label">Account validity</p><div class="stat"><strong id="validityValue">∞</strong><span id="validityText">Unlimited access</span></div></article>
+</section>
+
+<section class="section" id="courseProgressSection">
+  <div class="section-header">
+    <div><p class="eyebrow">Study tracker</p><h2>Progress &amp; Backlog</h2></div>
+  </div>
+  <div class="grid grid-3">
+    <article class="card">
+      <p class="label">Lectures completed</p>
+      <div class="stat"><strong id="dashCompletedCount">—</strong><span id="dashCompletedPercent">Loading course videos…</span></div>
+      <div style="background: rgba(255,255,255,0.1); height: 6px; border-radius: 3px; overflow: hidden; margin-top: 10px;">
+        <div id="dashProgressBar" style="background: linear-gradient(90deg, #38bdf8, #34d399); height: 100%; width: 0%; transition: width 0.3s ease;"></div>
+      </div>
+    </article>
+    <article class="card">
+      <p class="label">Backlog remaining</p>
+      <div class="stat"><strong id="dashBacklogHours">—</strong><span id="dashBacklogSpeeds">Calculating hours…</span></div>
+    </article>
+    <article class="card">
+      <p class="label">Total watched</p>
+      <div class="stat"><strong id="dashWatchedHours">—</strong><span id="dashBacklogNote">Synced to your account</span></div>
+    </article>
+  </div>
 </section>
 
 <section class="section" id="continueWatchingSection" hidden>
@@ -77,7 +100,6 @@
   <div class="section-header"><div><p class="eyebrow">Quick access</p><h2>Open a section</h2></div></div>
   <div class="grid grid-3">
     <a class="action-card" href="/classes.html"><span class="action-symbol">C</span><span class="action-copy"><strong>Classes</strong><small>Browse the exact folder structure assigned from Google Drive.</small></span><span class="action-arrow">→</span></a>
-    <a class="action-card" href="/tests.html"><span class="action-symbol">T</span><span class="action-copy"><strong>Tests</strong><small>Live tests, past tests and published analysis.</small></span><span class="action-arrow">→</span></a>
     <a class="action-card" href="/refer.html"><span class="action-symbol">R</span><span class="action-copy"><strong>Refer</strong><small>Submit a valid, one-time student referral.</small></span><span class="action-arrow">→</span></a>
     <a class="action-card" href="/account.html"><span class="action-symbol">A</span><span class="action-copy"><strong>Account</strong><small>Name, password and referral information.</small></span><span class="action-arrow">→</span></a>
     <a class="action-card" href="/notifications.html"><span class="action-symbol">N</span><span class="action-copy"><strong>Notifications</strong><small>Messages published by the administrator.</small></span><span class="action-arrow">→</span></a>
@@ -85,8 +107,17 @@
   </div>
 </section>
 <section class="section">
-  <div class="section-header"><div><p class="eyebrow">Announcements</p><h2>Latest messages</h2></div></div>
-  <div id="announcementList" class="list"><div class="skeleton"></div></div>
+  <div class="portal-access-card">
+    <div>
+      <p class="eyebrow">App &amp; backup access</p>
+      <h2 style="margin:4px 0 2px;">Always stay connected</h2>
+      <p class="field-help" style="margin:0;">Install the native Android app or switch to the primary Cloudflare site anytime if this portal is unavailable.</p>
+    </div>
+    <div class="portal-access-actions">
+      <a class="button" href="/PIRATED.apk" download="PIRATED.apk">Download Android App (APK)</a>
+      <a class="button button-secondary" href="https://pirated.silent-key.in" target="_blank" rel="noopener noreferrer">Open Primary Website (Cloudflare)</a>
+    </div>
+  </div>
 </section>
 <section class="section grid grid-3">
   <article class="card"><p class="eyebrow">Support</p><h2>Need assistance?</h2><p><a id="supportEmail" href="#">Support email loading…</a></p><span class="field-help" id="supportAvailability"></span></article>
