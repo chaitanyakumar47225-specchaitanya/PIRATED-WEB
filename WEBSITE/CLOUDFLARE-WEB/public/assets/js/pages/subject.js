@@ -990,11 +990,33 @@ customPlayPauseBtn?.addEventListener("click", (e) => {
   if (viewerVideo.paused) void viewerVideo.play().catch(() => {});
   else viewerVideo.pause();
 });
-viewerVideo.addEventListener("click", () => {
+const videoTouchShield = document.getElementById("videoTouchShield");
+const toggleVideoPlayback = () => {
   if (isPlayerLocked) return;
   if (viewerVideo.paused) void viewerVideo.play().catch(() => {});
   else viewerVideo.pause();
   showCustomControlsTemporarily();
+};
+videoTouchShield?.addEventListener("click", toggleVideoPlayback);
+viewerVideo.addEventListener("click", toggleVideoPlayback);
+
+// Block long-press download menu, right-click save, and drag/save shortcuts on video stage
+const blockVideoSaveGesture = (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  return false;
+};
+[document.getElementById("videoContainer"), videoTouchShield, viewerVideo].forEach((el) => {
+  if (!el) return;
+  el.addEventListener("contextmenu", blockVideoSaveGesture);
+  el.addEventListener("dragstart", blockVideoSaveGesture);
+  el.addEventListener("selectstart", blockVideoSaveGesture);
+});
+document.addEventListener("keydown", (event) => {
+  if (viewerModal.hidden) return;
+  if ((event.ctrlKey || event.metaKey) && String(event.key || "").toLowerCase() === "s") {
+    event.preventDefault();
+  }
 });
 customBack10Btn?.addEventListener("click", (e) => { e.stopPropagation(); seekVideo(-10); showCustomControlsTemporarily(); });
 customFwd10Btn?.addEventListener("click", (e) => { e.stopPropagation(); seekVideo(10); showCustomControlsTemporarily(); });

@@ -422,6 +422,57 @@
                 android:text="Maintenance mode"
                 android:textColor="@color/text_primary" />
 
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="APK Update &amp; Lock Settings"
+                android:textColor="@color/accent_blue"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/settingsApkVersionCodeInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@color/bg_dark"
+                android:hint="Latest APK Build Code (e.g. 8)"
+                android:inputType="number"
+                android:padding="10dp"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_muted" />
+
+            <EditText
+                android:id="@+id/settingsApkVersionNameInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@color/bg_dark"
+                android:hint="Latest APK Version Name (e.g. 8.16.6)"
+                android:padding="10dp"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_muted" />
+
+            <EditText
+                android:id="@+id/settingsApkUpdateMsgInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@color/bg_dark"
+                android:hint="Update Message / Changelog (optional)"
+                android:minLines="2"
+                android:padding="10dp"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_muted" />
+
+            <CheckBox
+                android:id="@+id/settingsApkForceUpdateCheck"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Lock older APKs until updated (Force Update)"
+                android:textColor="@color/text_primary" />
+
             <Button
                 android:id="@+id/saveSettingsBtn"
                 android:layout_width="match_parent"

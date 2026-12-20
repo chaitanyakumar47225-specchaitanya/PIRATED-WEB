@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import in.silentkey.piratedweb.AppConfig;
+import in.silentkey.piratedweb.AppUpdateChecker;
 import in.silentkey.piratedweb.DriveApiClient;
 import in.silentkey.piratedweb.R;
 
@@ -47,6 +48,7 @@ public class DashboardActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_dashboard);
         setTitle("PIRATED WEB");
+        AppUpdateChecker.checkForUpdates(this, true);
 
         mAuth = FirebaseAuth.getInstance();
         mDb = FirebaseFirestore.getInstance();

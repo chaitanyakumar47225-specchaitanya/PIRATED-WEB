@@ -4,6 +4,7 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -103,6 +104,8 @@ public class AdminActivity extends AppCompatActivity {
     private LinearLayout sentNotificationsList, referralsListContainer;
     private EditText settingsSupportEmailInput, settingsAvailabilityInput, settingsFeatureInfoInput, settingsTimetableInput;
     private CheckBox settingsMaintenanceCheck;
+    private EditText settingsApkVersionCodeInput, settingsApkVersionNameInput, settingsApkUpdateMsgInput;
+    private CheckBox settingsApkForceUpdateCheck;
 
     private final List<FolderOption> availableFolders = new ArrayList<>();
 
@@ -145,6 +148,10 @@ public class AdminActivity extends AppCompatActivity {
         settingsFeatureInfoInput = findViewById(R.id.settingsFeatureInfoInput);
         settingsTimetableInput = findViewById(R.id.settingsTimetableInput);
         settingsMaintenanceCheck = findViewById(R.id.settingsMaintenanceCheck);
+        settingsApkVersionCodeInput = findViewById(R.id.settingsApkVersionCodeInput);
+        settingsApkVersionNameInput = findViewById(R.id.settingsApkVersionNameInput);
+        settingsApkUpdateMsgInput = findViewById(R.id.settingsApkUpdateMsgInput);
+        settingsApkForceUpdateCheck = findViewById(R.id.settingsApkForceUpdateCheck);
 
         // Default fallback courses until Drive root folders load
         availableFolders.add(new FolderOption("146Q9WQnlbVNlkG1yK37tGZdheABsgrvv", "Class 11 PCM", "11_pcm"));
@@ -547,20 +554,44 @@ public class AdminActivity extends AppCompatActivity {
                     progressBar.setVisibility(View.GONE);
                     Toast.makeText(this, successMsg, Toast.LENGTH_SHORT).show();
                     if (showCredentials) {
-                        String lid = out.optString("loginId", "");
-                        String pwd = out.optString("temporaryPassword", "");
+                        JSONObject credObj = out.optJSONObject("credentials");
+                        JSONObject src = credObj != null ? credObj : out;
+                        String lid = src.optString("loginId", out.optString("loginId", ""));
+                        String pwd = src.optString("temporaryPassword", out.optString("temporaryPassword", ""));
+                        String uname = src.optString("name", out.optString("name", ""));
                         if (!pwd.isEmpty()) {
-                            String creds = "Login ID: " + lid + "\nPassword: " + pwd;
+                            StringBuilder credsSb = new StringBuilder();
+                            if (!uname.isEmpty()) credsSb.append("Name: ").append(uname).append("\n");
+                            credsSb.append("Login ID: ").append(lid).append("\n");
+                            credsSb.append("New Password: ").append(pwd).append("\n");
+                            credsSb.append("Portal: ").append(AppConfig.PRIMARY_WEB_URL);
+                            String creds = credsSb.toString();
+
+                            TextView credView = new TextView(this);
+                            credView.setText(creds);
+                            credView.setTextIsSelectable(true);
+                            credView.setTextSize(15f);
+                            credView.setPadding(48, 32, 48, 16);
+
                             new AlertDialog.Builder(this)
-                                    .setTitle("Credentials Generated")
-                                    .setMessage(creds)
-                                    .setPositiveButton("Copy Both", (d, w) -> {
+                                    .setTitle("resetPassword".equals(action) ? "Password Reset Successfully" : "Student Account Created")
+                                    .setView(credView)
+                                    .setCancelable(false)
+                                    .setPositiveButton("Copy Credentials", (d, w) -> {
                                         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                                        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Credentials", creds));
-                                        Toast.makeText(this, "Copied to clipboard.", Toast.LENGTH_SHORT).show();
+                                        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("PIRATED WEB Credentials", creds));
+                                        Toast.makeText(this, "Credentials copied to clipboard.", Toast.LENGTH_SHORT).show();
                                     })
-                                    .setNegativeButton("Close", null)
+                                    .setNeutralButton("Share", (d, w) -> {
+                                        Intent share = new Intent(Intent.ACTION_SEND);
+                                        share.setType("text/plain");
+                                        share.putExtra(Intent.EXTRA_TEXT, "PIRATED WEB Login Details\n" + creds);
+                                        startActivity(Intent.createChooser(share, "Share Credentials"));
+                                    })
+                                    .setNegativeButton("Done", null)
                                     .show();
+                        } else {
+                            Toast.makeText(this, "Action succeeded, but no password was returned.", Toast.LENGTH_LONG).show();
                         }
                     }
                     loadUsers();
@@ -732,6 +763,13 @@ public class AdminActivity extends AppCompatActivity {
             settingsFeatureInfoInput.setText(d.getString("featureInfo") != null ? d.getString("featureInfo") : "");
             settingsTimetableInput.setText(d.getString("timetableText") != null ? d.getString("timetableText") : "");
             settingsMaintenanceCheck.setChecked(Boolean.TRUE.equals(d.getBoolean("maintenanceMode")));
+            Long apkCode = d.getLong("apkLatestVersionCode");
+            settingsApkVersionCodeInput.setText(apkCode != null ? String.valueOf(apkCode) : "");
+            String apkName = d.getString("apkLatestVersionName");
+            settingsApkVersionNameInput.setText(apkName != null ? apkName : "");
+            String apkMsg = d.getString("apkUpdateMessage");
+            settingsApkUpdateMsgInput.setText(apkMsg != null ? apkMsg : "");
+            settingsApkForceUpdateCheck.setChecked(Boolean.TRUE.equals(d.getBoolean("apkForceUpdate")));
         });
     }
 
@@ -742,6 +780,19 @@ public class AdminActivity extends AppCompatActivity {
         data.put("featureInfo", settingsFeatureInfoInput.getText().toString().trim());
         data.put("timetableText", settingsTimetableInput.getText().toString().trim());
         data.put("maintenanceMode", settingsMaintenanceCheck.isChecked());
+        String codeStr = settingsApkVersionCodeInput.getText().toString().trim();
+        if (!codeStr.isEmpty()) {
+            try {
+                int parsedCode = Integer.parseInt(codeStr);
+                data.put("apkLatestVersionCode", parsedCode);
+                if (settingsApkForceUpdateCheck.isChecked()) {
+                    data.put("apkMinVersionCode", parsedCode);
+                }
+            } catch (NumberFormatException ignored) {}
+        }
+        data.put("apkLatestVersionName", settingsApkVersionNameInput.getText().toString().trim());
+        data.put("apkUpdateMessage", settingsApkUpdateMsgInput.getText().toString().trim());
+        data.put("apkForceUpdate", settingsApkForceUpdateCheck.isChecked());
         data.put("updatedAt", FieldValue.serverTimestamp());
 
         mDb.collection("settings").document("dashboard").set(data, SetOptions.merge())

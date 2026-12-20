@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import in.silentkey.piratedweb.AppConfig;
+import in.silentkey.piratedweb.AppUpdateChecker;
 import in.silentkey.piratedweb.R;
 
 public class LoginActivity extends AppCompatActivity {
@@ -52,6 +53,7 @@ public class LoginActivity extends AppCompatActivity {
         }
 
         mLoginButton.setOnClickListener(v -> performLogin());
+        AppUpdateChecker.checkForUpdates(this, false);
     }
 
     private void performLogin() {
