@@ -20,3 +20,6 @@ awesome-f9dcf-*.json
 .netlify/
 .wrangler/
 .DS_Store
+pirated-release.jks
+*.jks
+*.keystore

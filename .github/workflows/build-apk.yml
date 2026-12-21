@@ -1,8 +1,12 @@
 name: Build Native Android APK
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
     paths:
       - 'APK/**'
       - '.github/workflows/build-apk.yml'
@@ -17,7 +21,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -27,13 +31,46 @@ jobs:
         with:
           gradle-version: '8.5'
 
-      - name: Build Debug APK
+      - name: Decode Release Keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::Missing ANDROID_KEYSTORE_BASE64 repository secret."
+            exit 1
+          fi
+          tr -d ' \r\n\t' <<< "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/pirated-release.jks"
+          echo "RELEASE_KEYSTORE_PATH=$RUNNER_TEMP/pirated-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build Signed Release APK
         working-directory: APK
-        run: gradle assembleDebug --stacktrace
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing signing secret (KEYSTORE_PASSWORD, KEY_ALIAS, or KEY_PASSWORD)."
+            exit 1
+          fi
+          gradle assembleRelease --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/PIRATED-WEB.apk
 
       - name: Upload Native APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: PIRATED-WEB-native-apk
-          path: APK/app/build/outputs/apk/debug/app-debug.apk
+          path: APK/app/build/outputs/apk/release/PIRATED-WEB.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="$GITHUB_REF_NAME"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" APK/app/build/outputs/apk/release/PIRATED-WEB.apk --clobber
+          else
+            gh release create "$TAG" APK/app/build/outputs/apk/release/PIRATED-WEB.apk --title "PIRATED WEB $TAG" --generate-notes
+          fi
