@@ -1,4 +1,5 @@
 package in.silentkey.piratedweb.ui;
+import in.silentkey.piratedweb.AppConfig;
 
 import android.app.AlertDialog;
 import android.content.ClipData;
