@@ -1,0 +1,10 @@
+{
+  "latestVersionCode": 9,
+  "latestVersionName": "8.17.0",
+  "minRequiredVersionCode": 9,
+  "forceUpdate": true,
+  "apkUrl": "https://pirated.silent-key.in/PIRATED.apk",
+  "backupApkUrl": "https://pirated-web.netlify.app/PIRATED.apk",
+  "webUrl": "https://pirated.silent-key.in",
+  "changelog": "Added screenshot & screen-recording protection (FLAG_SECURE + moving watermark), new v2 endpoints, server version gate, and in-app auto-updater."
+}

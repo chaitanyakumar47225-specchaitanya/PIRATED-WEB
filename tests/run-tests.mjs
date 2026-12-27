@@ -105,10 +105,10 @@ await test("video-cache: parseVideoRangeHeader handles open, suffix, and invalid
 });
 
 // 4. Serverless Function Handler & Integration Tests
-const driveHealth = await import(pathToFileURL(path.join(root, "netlify/functions/drive-health.js")).href);
-const driveScan = await import(pathToFileURL(path.join(root, "netlify/functions/drive-scan.js")).href);
-const driveTicket = await import(pathToFileURL(path.join(root, "netlify/functions/drive-ticket.js")).href);
-const driveStream = await import(pathToFileURL(path.join(root, "netlify/functions/drive-stream.js")).href);
+const driveHealth = await import(pathToFileURL(path.join(root, "netlify/functions/media-health.js")).href);
+const driveScan = await import(pathToFileURL(path.join(root, "netlify/functions/media-index.js")).href);
+const driveTicket = await import(pathToFileURL(path.join(root, "netlify/functions/media-token.js")).href);
+const driveStream = await import(pathToFileURL(path.join(root, "netlify/functions/media-feed.js")).href);
 
 await test("drive-health: rejects non-GET (405), returns 503 unconfigured, 200 configured", async () => {
   assert.equal((await driveHealth.handler({ httpMethod: "POST" })).statusCode, 405);
@@ -147,7 +147,7 @@ await test("drive-ticket: validates fileId and signs same-origin drive-stream UR
   assert.equal(res.statusCode, 200);
   const body = JSON.parse(res.body);
   assert.equal(body.ok, true);
-  assert.ok(body.url.startsWith("/.netlify/functions/drive-stream?fileId=video_123"));
+  assert.ok(body.url.startsWith("/.netlify/functions/media-feed?fileId=video_123"));
   assert.ok(body.url.includes("sig="));
   delete process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
   delete process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY;
@@ -248,13 +248,13 @@ await test("dom: all getElementById calls across all 5 core pages match HTML IDs
   }
 });
 
-await test("sw & security: network-first JS/CSS, v8.16.5 cache-bust, no Adaptive Player, no exposed secrets", () => {
+await test("sw & security: network-first JS/CSS, v8.17.0 cache-bust, no Adaptive Player, no exposed secrets", () => {
   const sw = fs.readFileSync(path.join(root, "WEBSITE/NETLIFY-WEB/sw.js"), "utf-8");
-  assert.ok(sw.includes("pirated-web-shell-v8.16.5"));
+  assert.ok(sw.includes("pirated-web-shell-v8.17.0"));
   assert.ok(sw.includes('if (["style", "script"].includes(destination)) {\n    event.respondWith(networkFirstPage(event.request));'));
 
   const subjHtml = fs.readFileSync(path.join(root, "WEBSITE/NETLIFY-WEB/subject.html"), "utf-8");
-  assert.ok(subjHtml.includes("subject.js?v=8.16.5"));
+  assert.ok(subjHtml.includes("subject.js?v=8.17.0"));
   assert.equal(subjHtml.includes("modeAdaptiveBtn"), false);
 
   const forbidden = ["WEBSITE/NETLIFY-WEB/admin-setup.html", "WEBSITE/NETLIFY-WEB/assets/js/pages/admin-setup.js", "scripts/bootstrap-admin.mjs"];
@@ -285,11 +285,11 @@ await test("js integrity: zero removed Adaptive/ModeSwitcher symbols and valid s
 });
 
 // 6. Dual-Platform Structure & Cloudflare Pages Functions Tests
-const cfHealth = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/drive/health.js")).href);
-const cfScan = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/drive/scan.js")).href);
-const cfTicket = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/drive/ticket.js")).href);
-const cfStream = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/drive/stream.js")).href);
-const cfAdminUsers = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/admin/users.js")).href);
+const cfHealth = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/v2/media/health.js")).href);
+const cfScan = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/v2/media/index.js")).href);
+const cfTicket = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/v2/media/token.js")).href);
+const cfStream = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/v2/media/feed.js")).href);
+const cfAdminUsers = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/v2/manage/accounts.js")).href);
 const cfAuth = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/lib/google-auth.js")).href);
 
 await test("structure: netlify.toml points to WEBSITE/NETLIFY-WEB and no duplicate PIRATED-WEB folder exists", () => {
@@ -301,14 +301,14 @@ await test("structure: netlify.toml points to WEBSITE/NETLIFY-WEB and no duplica
 });
 
 await test("cloudflare drive/health: handles 405, 503 unconfigured, and 200 configured", async () => {
-  const r405 = await cfHealth.onRequest({ request: new Request("https://pirated.silent-key.in/api/drive/health", { method: "POST" }), env: {} });
+  const r405 = await cfHealth.onRequest({ request: new Request("https://pirated.silent-key.in/api/v2/media/health", { method: "POST" }), env: {} });
   assert.equal(r405.status, 405);
 
-  const r503 = await cfHealth.onRequest({ request: new Request("https://pirated.silent-key.in/api/drive/health", { method: "GET" }), env: {} });
+  const r503 = await cfHealth.onRequest({ request: new Request("https://pirated.silent-key.in/api/v2/media/health", { method: "GET" }), env: {} });
   assert.equal(r503.status, 503);
 
   const r200 = await cfHealth.onRequest({
-    request: new Request("https://pirated.silent-key.in/api/drive/health", { method: "GET" }),
+    request: new Request("https://pirated.silent-key.in/api/v2/media/health", { method: "GET" }),
     env: { GOOGLE_SERVICE_ACCOUNT_EMAIL: "test@example.iam.gserviceaccount.com", GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: "dummy-key" }
   });
   assert.equal(r200.status, 200);
@@ -318,20 +318,20 @@ await test("cloudflare drive/health: handles 405, 503 unconfigured, and 200 conf
 });
 
 await test("cloudflare drive/scan: rejects GET (405), unconfigured (503), and missing course (400)", async () => {
-  const r405 = await cfScan.onRequest({ request: new Request("https://pirated.silent-key.in/api/drive/scan", { method: "GET" }), env: {} });
+  const r405 = await cfScan.onRequest({ request: new Request("https://pirated.silent-key.in/api/v2/media/index", { method: "GET" }), env: {} });
   assert.equal(r405.status, 405);
 
-  const r503 = await cfScan.onRequest({ request: new Request("https://pirated.silent-key.in/api/drive/scan", { method: "POST", body: JSON.stringify({ course: "11_pcm" }) }), env: {} });
+  const r503 = await cfScan.onRequest({ request: new Request("https://pirated.silent-key.in/api/v2/media/index", { method: "POST", body: JSON.stringify({ course: "11_pcm" }) }), env: {} });
   assert.equal(r503.status, 503);
 
   const r400 = await cfScan.onRequest({
-    request: new Request("https://pirated.silent-key.in/api/drive/scan", { method: "POST", body: JSON.stringify({}) }),
+    request: new Request("https://pirated.silent-key.in/api/v2/media/index", { method: "POST", body: JSON.stringify({}) }),
     env: { GOOGLE_SERVICE_ACCOUNT_EMAIL: "test@example.iam.gserviceaccount.com", GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: "dummy-key" }
   });
   assert.equal(r400.status, 400);
 });
 
-await test("cloudflare drive/ticket & stream: signs /api/drive/stream token and streams raw binary 206", async () => {
+await test("cloudflare drive/ticket & stream: signs /api/v2/media/feed token and streams raw binary 206", async () => {
   const { privateKey } = crypto.generateKeyPairSync("rsa", {
     modulusLength: 2048,
     privateKeyEncoding: { type: "pkcs8", format: "pem" }
@@ -342,7 +342,7 @@ await test("cloudflare drive/ticket & stream: signs /api/drive/stream token and 
   };
 
   const tRes = await cfTicket.onRequest({
-    request: new Request("https://pirated.silent-key.in/api/drive/ticket", {
+    request: new Request("https://pirated.silent-key.in/api/v2/media/token", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ fileId: "file123", mode: "inline" })
@@ -351,10 +351,10 @@ await test("cloudflare drive/ticket & stream: signs /api/drive/stream token and 
   });
   assert.equal(tRes.status, 200);
   const tData = await tRes.json();
-  assert.ok(tData.ticketUrl.startsWith("/api/drive/stream?fileId=file123&exp="));
+  assert.ok(tData.ticketUrl.startsWith("/api/v2/media/feed?fileId=file123&exp="));
 
   const badSig = await cfStream.onRequest({
-    request: new Request(`https://pirated.silent-key.in/api/drive/stream?fileId=file123&exp=${Date.now() + 60000}&sig=tampered`),
+    request: new Request(`https://pirated.silent-key.in/api/v2/media/feed?fileId=file123&exp=${Date.now() + 60000}&sig=tampered`),
     env
   });
   assert.equal(badSig.status, 403);
@@ -394,14 +394,14 @@ await test("cloudflare drive/ticket & stream: signs /api/drive/stream token and 
 });
 
 await test("cloudflare admin/users: rejects non-POST (405), unconfigured (503), and missing auth (401)", async () => {
-  const r405 = await cfAdminUsers.onRequest({ request: new Request("https://pirated.silent-key.in/api/admin/users", { method: "GET" }), env: {} });
+  const r405 = await cfAdminUsers.onRequest({ request: new Request("https://pirated.silent-key.in/api/v2/manage/accounts", { method: "GET" }), env: {} });
   assert.equal(r405.status, 405);
 
-  const r503 = await cfAdminUsers.onRequest({ request: new Request("https://pirated.silent-key.in/api/admin/users", { method: "POST" }), env: {} });
+  const r503 = await cfAdminUsers.onRequest({ request: new Request("https://pirated.silent-key.in/api/v2/manage/accounts", { method: "POST" }), env: {} });
   assert.equal(r503.status, 503);
 
   const r401 = await cfAdminUsers.onRequest({
-    request: new Request("https://pirated.silent-key.in/api/admin/users", { method: "POST", body: JSON.stringify({ action: "create" }) }),
+    request: new Request("https://pirated.silent-key.in/api/v2/manage/accounts", { method: "POST", body: JSON.stringify({ action: "create" }) }),
     env: { GOOGLE_SERVICE_ACCOUNT_EMAIL: "test@example.iam.gserviceaccount.com", GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: "dummy-key" }
   });
   assert.equal(r401.status, 401);
@@ -410,11 +410,11 @@ await test("cloudflare admin/users: rejects non-POST (405), unconfigured (503), 
 await test("cloudflare frontend: uses /api/* routes, has valid DOM IDs, and zero removed symbols", () => {
   const driveJs = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/shared/drive.js"), "utf-8");
   const adminJs = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/admin.js"), "utf-8");
-  assert.ok(driveJs.includes("/api/drive/health"));
-  assert.ok(driveJs.includes("/api/drive/scan"));
-  assert.ok(driveJs.includes("/api/drive/ticket"));
+  assert.ok(driveJs.includes("/api/v2/media/health"));
+  assert.ok(driveJs.includes("/api/v2/media/index"));
+  assert.ok(driveJs.includes("/api/v2/media/token"));
   assert.equal(driveJs.includes("/.netlify/functions/"), false);
-  assert.ok(adminJs.includes("/api/admin/users"));
+  assert.ok(adminJs.includes("/api/v2/manage/accounts"));
   assert.equal(adminJs.includes("/.netlify/functions/"), false);
 
   const subjHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/subject.html"), "utf-8");
@@ -437,7 +437,7 @@ await test("cloudflare continuous stream: open Range forwards bytes=0- unclamped
     GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: privateKey
   };
   const tRes = await cfTicket.onRequest({
-    request: new Request("https://pirated.silent-key.in/api/drive/ticket", {
+    request: new Request("https://pirated.silent-key.in/api/v2/media/token", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ fileId: "fileOpen", mode: "inline" })
@@ -479,7 +479,7 @@ await test("cloudflare continuous stream: open Range forwards bytes=0- unclamped
   const cfSubj = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/subject.js"), "utf-8");
   assert.ok(cfSubj.includes("Streaming continuously via Cloudflare Edge."));
   const cfSw = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/sw.js"), "utf-8");
-  assert.ok(cfSw.includes("pirated-web-shell-v8.16.5"));
+  assert.ok(cfSw.includes("pirated-web-shell-v8.17.0"));
   assert.ok(cfSubj.includes("Reconnecting to faster Google Drive route"));
   const cfSubjHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/subject.html"), "utf-8");
   assert.ok(cfSubjHtml.includes('preload="auto"'));
@@ -533,7 +533,7 @@ await test("progress-math: mergeProgressMaps prefers newer updatedAt between clo
 });
 
 await test("cloudflare features: scan captures videoMediaMetadata, 0.5x default speed, and dashboard+subject DOM IDs match", () => {
-  const scanSrc = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/drive/scan.js"), "utf-8");
+  const scanSrc = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/v2/media/index.js"), "utf-8");
   assert.ok(scanSrc.includes("videoMediaMetadata(durationMillis)"));
   assert.ok(scanSrc.includes("durationSeconds:"));
 
@@ -559,7 +559,7 @@ await test("cloudflare features: scan captures videoMediaMetadata, 0.5x default 
 });
 
 
-const cfFolders = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/drive/folders.js")).href);
+const cfFolders = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/v2/media/roots.js")).href);
 
 await test("cloudflare admin v8.12.0: dynamic root folders, multi-course access, per-course payments, edit modal & referral gate", async () => {
   const adminHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/admin.html"), "utf-8");
@@ -567,7 +567,7 @@ await test("cloudflare admin v8.12.0: dynamic root folders, multi-course access,
   const dashHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/dashboard.html"), "utf-8");
   const classesJs = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/classes.js"), "utf-8");
   const accHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/account.html"), "utf-8");
-  const usersFn = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/admin/users.js"), "utf-8");
+  const usersFn = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/v2/manage/accounts.js"), "utf-8");
 
   assert.equal(adminHtml.includes('data-admin-tab="tests"'), false);
   assert.equal(adminHtml.includes('data-admin-tab="grading"'), false);
@@ -589,15 +589,31 @@ await test("cloudflare admin v8.12.0: dynamic root folders, multi-course access,
   assert.equal(cfFolders.mapRootFolderToCourseId({ id: "1rRRR2alWfHn3jiSHDGhc1IlC1XB4Gtlx", name: "Class 12" }), "12_pcm");
   assert.equal(cfFolders.mapRootFolderToCourseId({ id: "abc123", name: "Dropper Batch" }), "folder_abc123");
 
-  const r405 = await cfFolders.onRequest({ request: new Request("https://pirated.silent-key.in/api/drive/folders", { method: "POST" }), env: {} });
+  const r405 = await cfFolders.onRequest({ request: new Request("https://pirated.silent-key.in/api/v2/media/roots", { method: "POST" }), env: {} });
   assert.equal(r405.status, 405);
-  const r503 = await cfFolders.onRequest({ request: new Request("https://pirated.silent-key.in/api/drive/folders", { method: "GET" }), env: {} });
+  const r503 = await cfFolders.onRequest({ request: new Request("https://pirated.silent-key.in/api/v2/media/roots", { method: "GET" }), env: {} });
   assert.equal(r503.status, 503);
 
   const adminIds = new Set([...adminHtml.matchAll(/id=["']([^"']+)["']/g)].map((m) => m[1]));
   for (const m of adminJs.matchAll(/document\.getElementById\(["']([^"']+)["']\)/g)) {
     assert.ok(adminIds.has(m[1]), `Missing id="${m[1]}" in CLOUDFLARE-WEB/public/admin.html`);
   }
+});
+
+await test("v8.17.0 security: legacy endpoints return 426 and old Android X-App-Version is blocked with 426", async () => {
+  const legacyTicket = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/drive/ticket.js")).href);
+  const rLegacy = await legacyTicket.onRequest({ request: new Request("https://pirated.silent-key.in/api/drive/ticket", { method: "POST" }), env: {} });
+  assert.equal(rLegacy.status, 426);
+
+  const rOldApk = await cfTicket.onRequest({
+    request: new Request("https://pirated.silent-key.in/api/v2/media/token", {
+      method: "POST",
+      headers: { "X-App-Platform": "android", "X-App-Version": "7" },
+      body: JSON.stringify({ fileId: "file123" })
+    }),
+    env: {}
+  });
+  assert.equal(rOldApk.status, 426);
 });
 
 console.log(`\nTests complete: ${passed} passed, ${failed} failed.`);

@@ -1,5 +1,4 @@
 package in.silentkey.piratedweb.ui;
-import in.silentkey.piratedweb.AppConfig;
 
 import android.app.AlertDialog;
 import android.content.ClipData;
@@ -7,6 +6,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.WindowManager;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
@@ -113,6 +113,7 @@ public class AdminActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
         setContentView(R.layout.activity_admin);
         setTitle("Admin Panel");
 
@@ -214,7 +215,7 @@ public class AdminActivity extends AppCompatActivity {
         if (user == null) return;
         user.getIdToken(false).addOnSuccessListener(res -> executor.execute(() -> {
             try {
-                JSONObject json = DriveApiClient.getJson("/drive/folders", res.getToken());
+                JSONObject json = DriveApiClient.getJson("/media/roots", res.getToken());
                 JSONArray arr = json.optJSONArray("folders");
                 if (arr != null && arr.length() > 0) {
                     List<FolderOption> fresh = new ArrayList<>();
@@ -265,7 +266,7 @@ public class AdminActivity extends AppCompatActivity {
                     if (opt.name != null && !opt.name.isEmpty()) payload.put("courseName", opt.name);
                     if (cursor != null && !cursor.isEmpty()) payload.put("cursor", cursor);
 
-                    JSONObject out = DriveApiClient.postJson("/drive/scan", res.getToken(), payload);
+                    JSONObject out = DriveApiClient.postJson("/media/index", res.getToken(), payload);
                     JSONArray recs = out.optJSONArray("records");
                     if (recs != null) {
                         for (int i = 0; i < recs.length(); i++) {
@@ -550,7 +551,7 @@ public class AdminActivity extends AppCompatActivity {
         user.getIdToken(true).addOnSuccessListener(res -> executor.execute(() -> {
             try {
                 payload.put("action", action);
-                JSONObject out = DriveApiClient.postJson("/admin/users", res.getToken(), payload);
+                JSONObject out = DriveApiClient.postJson("/manage/accounts", res.getToken(), payload);
                 runOnUiThread(() -> {
                     progressBar.setVisibility(View.GONE);
                     Toast.makeText(this, successMsg, Toast.LENGTH_SHORT).show();

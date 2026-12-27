@@ -2,6 +2,12 @@ package in.silentkey.piratedweb.ui;
 
 import android.content.pm.ActivityInfo;
 import android.os.Bundle;
+import java.util.Random;
+import android.widget.FrameLayout;
+import android.view.ViewGroup;
+import android.view.Gravity;
+import android.graphics.Color;
+import android.view.WindowManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -71,6 +77,50 @@ public class VideoPlayerActivity extends AppCompatActivity {
         }
     };
 
+    private TextView watermarkOverlay;
+    private final Random watermarkRng = new Random();
+    private final Runnable watermarkMover = new Runnable() {
+        @Override
+        public void run() {
+            if (watermarkOverlay != null) {
+                ViewGroup parent = (ViewGroup) watermarkOverlay.getParent();
+                if (parent != null && parent.getWidth() > 0 && parent.getHeight() > 0) {
+                    int maxX = Math.max(1, parent.getWidth() - watermarkOverlay.getWidth() - 48);
+                    int maxY = Math.max(1, parent.getHeight() - watermarkOverlay.getHeight() - 96);
+                    float nextX = 24 + watermarkRng.nextInt(maxX);
+                    float nextY = 48 + watermarkRng.nextInt(maxY);
+                    watermarkOverlay.animate().x(nextX).y(nextY).setDuration(450).start();
+                }
+            }
+            handler.postDelayed(this, 12000);
+        }
+    };
+
+    private void attachMovingWatermark() {
+        ViewGroup decor = findViewById(android.R.id.content);
+        if (decor == null) return;
+        FirebaseUser u = mAuth != null ? mAuth.getCurrentUser() : null;
+        String email = (u != null && u.getEmail() != null) ? u.getEmail() : "";
+        String lid = email.contains("@") ? email.substring(0, email.indexOf('@')) : "STUDENT";
+        watermarkOverlay = new TextView(this);
+        watermarkOverlay.setText(lid + " · " + AppConfig.APP_NAME);
+        watermarkOverlay.setTextColor(Color.argb(92, 248, 250, 252));
+        watermarkOverlay.setBackgroundColor(Color.argb(46, 2, 6, 23));
+        watermarkOverlay.setTextSize(12f);
+        watermarkOverlay.setPadding(16, 6, 16, 6);
+        watermarkOverlay.setClickable(false);
+        watermarkOverlay.setFocusable(false);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.START
+        );
+        lp.leftMargin = 32;
+        lp.topMargin = 64;
+        decor.addView(watermarkOverlay, lp);
+        handler.postDelayed(watermarkMover, 1500);
+    }
+
     private final Runnable clockUpdater = new Runnable() {
         @Override
         public void run() {
@@ -84,9 +134,11 @@ public class VideoPlayerActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
         setContentView(R.layout.activity_video_player);
 
         mAuth = FirebaseAuth.getInstance();
+        attachMovingWatermark();
         mDb = FirebaseFirestore.getInstance();
 
         fileId = getIntent().getStringExtra("file_id");
@@ -322,6 +374,7 @@ public class VideoPlayerActivity extends AppCompatActivity {
         super.onDestroy();
         handler.removeCallbacks(progressSaver);
         handler.removeCallbacks(clockUpdater);
+        handler.removeCallbacks(watermarkMover);
         executor.shutdownNow();
         if (player != null) {
             player.release();

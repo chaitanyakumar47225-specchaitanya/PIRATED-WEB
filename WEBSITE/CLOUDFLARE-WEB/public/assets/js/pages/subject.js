@@ -991,6 +991,48 @@ customPlayPauseBtn?.addEventListener("click", (e) => {
   else viewerVideo.pause();
 });
 const videoTouchShield = document.getElementById("videoTouchShield");
+const videoWatermark = document.getElementById("videoWatermark");
+let watermarkTimer = null;
+function repositionVideoWatermark() {
+  if (!videoWatermark || viewerModal.hidden) return;
+  const lid = session?.profile?.loginId || session?.user?.email?.split("@")[0] || "STUDENT";
+  const uname = session?.profile?.name ? ` · ${session.profile.name}` : "";
+  videoWatermark.textContent = `${lid}${uname}`;
+  videoWatermark.hidden = false;
+  const topPct = 10 + Math.floor(Math.random() * 68);
+  const leftPct = 6 + Math.floor(Math.random() * 58);
+  videoWatermark.style.top = `${topPct}%`;
+  videoWatermark.style.left = `${leftPct}%`;
+}
+function startVideoWatermark() {
+  if (watermarkTimer) clearInterval(watermarkTimer);
+  repositionVideoWatermark();
+  watermarkTimer = setInterval(repositionVideoWatermark, 12000);
+}
+function stopVideoWatermark() {
+  if (watermarkTimer) { clearInterval(watermarkTimer); watermarkTimer = null; }
+  if (videoWatermark) videoWatermark.hidden = true;
+}
+viewerVideo.addEventListener("play", startVideoWatermark);
+viewerVideo.addEventListener("ended", stopVideoWatermark);
+document.addEventListener("keyup", (event) => {
+  if (viewerModal.hidden) return;
+  if (event.key === "PrintScreen") {
+    const vc = document.getElementById("videoContainer");
+    vc?.classList.add("video-blurred");
+    setTimeout(() => vc?.classList.remove("video-blurred"), 2500);
+  }
+});
+document.addEventListener("visibilitychange", () => {
+  const vc = document.getElementById("videoContainer");
+  if (!vc || viewerModal.hidden) return;
+  if (document.hidden) {
+    if (!viewerVideo.paused) viewerVideo.pause();
+    vc.classList.add("video-blurred");
+  } else {
+    vc.classList.remove("video-blurred");
+  }
+});
 const toggleVideoPlayback = () => {
   if (isPlayerLocked) return;
   if (viewerVideo.paused) void viewerVideo.play().catch(() => {});

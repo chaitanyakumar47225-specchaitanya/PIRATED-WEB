@@ -379,7 +379,7 @@ syncUserCourseOptions();
 
 async function adminUserRequest(action, payload = {}) {
   const idToken = await session.user.getIdToken(true);
-  const response = await fetch("/api/admin/users", {
+  const response = await fetch("/api/v2/manage/accounts", {
     method: "POST",
     headers: {
       authorization: `Bearer ${idToken}`,

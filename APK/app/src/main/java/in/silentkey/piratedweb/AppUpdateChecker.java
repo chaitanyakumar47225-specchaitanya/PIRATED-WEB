@@ -5,10 +5,17 @@ import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import android.text.TextUtils;
+import android.view.View;
 import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.content.FileProvider;
 
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
@@ -16,16 +23,19 @@ import com.google.firebase.firestore.FirebaseFirestore;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class AppUpdateChecker {
-    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
+    private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool();
     private static final String PRIMARY_VERSION_URL = AppConfig.PRIMARY_WEB_URL + "/apk-version.json";
     private static final String BACKUP_VERSION_URL = AppConfig.BACKUP_WEB_URL + "/apk-version.json";
     private static final String DEFAULT_APK_URL = AppConfig.PRIMARY_WEB_URL + "/PIRATED.apk";
@@ -52,7 +62,7 @@ public final class AppUpdateChecker {
             }
             return pi.versionCode;
         } catch (Exception e) {
-            return 1;
+            return AppConfig.APP_VERSION_CODE;
         }
     }
 
@@ -185,21 +195,47 @@ public final class AppUpdateChecker {
             msg.append("\n\nWhat's new:\n").append(info.changelog);
         }
         if (mustLock) {
-            msg.append("\n\nPlease update the APK to continue using the app. You can also continue studying immediately on our Web Portal.");
+            msg.append("\n\nTap 'Download & Install' to update directly inside the app, or open the Web Portal to continue studying immediately.");
         }
 
         activity.runOnUiThread(() -> {
             if (activity.isFinishing() || activity.isDestroyed()) return;
 
+            LinearLayout container = new LinearLayout(activity);
+            container.setOrientation(LinearLayout.VERTICAL);
+            container.setPadding(48, 28, 48, 12);
+
+            TextView messageTv = new TextView(activity);
+            messageTv.setText(msg.toString());
+            messageTv.setTextSize(14f);
+            container.addView(messageTv);
+
+            ProgressBar progressBar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+            progressBar.setMax(100);
+            progressBar.setProgress(0);
+            progressBar.setVisibility(View.GONE);
+            LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            pbLp.topMargin = 24;
+            container.addView(progressBar, pbLp);
+
+            TextView progressLabel = new TextView(activity);
+            progressLabel.setTextSize(12f);
+            progressLabel.setVisibility(View.GONE);
+            LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lblLp.topMargin = 8;
+            container.addView(progressLabel, lblLp);
+
             AlertDialog.Builder builder = new AlertDialog.Builder(activity)
                     .setTitle(mustLock ? "Update Required" : "Update Available")
-                    .setMessage(msg.toString())
+                    .setView(container)
                     .setCancelable(!mustLock)
-                    .setPositiveButton("Download Update", null)
+                    .setPositiveButton("Download & Install", null)
                     .setNeutralButton("Use Web Portal", null);
 
             if (mustLock) {
-                builder.setNegativeButton("Backup Mirror", null);
+                builder.setNegativeButton("Browser Download", null);
             } else {
                 builder.setNegativeButton("Later", (d, w) -> d.dismiss());
             }
@@ -210,10 +246,8 @@ public final class AppUpdateChecker {
 
             Button downloadBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             if (downloadBtn != null) {
-                downloadBtn.setOnClickListener(v -> {
-                    openUrl(activity, info.apkUrl);
-                    if (!mustLock) dialog.dismiss();
-                });
+                downloadBtn.setOnClickListener(v -> startInAppApkDownload(
+                        activity, info, downloadBtn, progressBar, progressLabel));
             }
 
             Button webBtn = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
@@ -225,12 +259,141 @@ public final class AppUpdateChecker {
             }
 
             if (mustLock) {
-                Button backupBtn = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
-                if (backupBtn != null) {
-                    backupBtn.setOnClickListener(v -> openUrl(activity, info.backupApkUrl));
+                Button browserBtn = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+                if (browserBtn != null) {
+                    browserBtn.setOnClickListener(v -> openUrl(activity, info.apkUrl));
                 }
             }
         });
+    }
+
+    private static void startInAppApkDownload(
+            Activity activity,
+            UpdateInfo info,
+            Button downloadBtn,
+            ProgressBar progressBar,
+            TextView progressLabel
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.getPackageManager().canRequestPackageInstalls()) {
+            Toast.makeText(activity, "Allow 'Install unknown apps' for PIRATED WEB, then return and tap Download & Install.", Toast.LENGTH_LONG).show();
+            try {
+                Intent permIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + activity.getPackageName()));
+                activity.startActivity(permIntent);
+            } catch (Exception e) {
+                openUrl(activity, info.apkUrl);
+            }
+            return;
+        }
+
+        downloadBtn.setEnabled(false);
+        downloadBtn.setText("Downloading…");
+        progressBar.setVisibility(View.VISIBLE);
+        progressBar.setIndeterminate(true);
+        progressLabel.setVisibility(View.VISIBLE);
+        progressLabel.setText("Connecting to update server…");
+
+        EXECUTOR.execute(() -> {
+            File outDir = new File(activity.getCacheDir(), "updates");
+            if (!outDir.exists()) outDir.mkdirs();
+            File apkFile = new File(outDir, "PIRATED-update.apk");
+
+            boolean ok = downloadFileWithProgress(activity, info.apkUrl, apkFile, progressBar, progressLabel);
+            if (!ok && !TextUtils.isEmpty(info.backupApkUrl) && !info.backupApkUrl.equals(info.apkUrl)) {
+                activity.runOnUiThread(() -> progressLabel.setText("Primary slow, trying backup mirror…"));
+                ok = downloadFileWithProgress(activity, info.backupApkUrl, apkFile, progressBar, progressLabel);
+            }
+
+            final boolean downloaded = ok;
+            activity.runOnUiThread(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                downloadBtn.setEnabled(true);
+                if (downloaded && apkFile.exists() && apkFile.length() > 100_000) {
+                    downloadBtn.setText("Install Update");
+                    progressBar.setIndeterminate(false);
+                    progressBar.setProgress(100);
+                    progressLabel.setText("Download complete! Launching installer…");
+                    launchApkInstaller(activity, apkFile, info.apkUrl);
+                } else {
+                    downloadBtn.setText("Retry Download");
+                    progressBar.setVisibility(View.GONE);
+                    progressLabel.setText("In-app download failed. Tap Retry or Browser Download.");
+                }
+            });
+        });
+    }
+
+    private static boolean downloadFileWithProgress(
+            Activity activity,
+            String urlStr,
+            File outFile,
+            ProgressBar progressBar,
+            TextView progressLabel
+    ) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(urlStr);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setInstanceFollowRedirects(true);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(30000);
+            if (conn.getResponseCode() < 200 || conn.getResponseCode() >= 300) return false;
+
+            long totalBytes = conn.getContentLengthLong();
+            try (InputStream is = conn.getInputStream();
+                 FileOutputStream fos = new FileOutputStream(outFile)) {
+                byte[] buf = new byte[16384];
+                long downloaded = 0;
+                int read;
+                long lastUiUpdate = 0;
+                while ((read = is.read(buf)) != -1) {
+                    fos.write(buf, 0, read);
+                    downloaded += read;
+                    long now = System.currentTimeMillis();
+                    if (now - lastUiUpdate >= 180) {
+                        lastUiUpdate = now;
+                        final long dl = downloaded;
+                        activity.runOnUiThread(() -> {
+                            if (totalBytes > 0) {
+                                int pct = (int) Math.min(100, (dl * 100L) / totalBytes);
+                                progressBar.setIndeterminate(false);
+                                progressBar.setProgress(pct);
+                                progressLabel.setText(String.format(Locale.US,
+                                        "Downloading… %d%% (%.1f / %.1f MB)",
+                                        pct, dl / (1024f * 1024f), totalBytes / (1024f * 1024f)));
+                            } else {
+                                progressBar.setIndeterminate(true);
+                                progressLabel.setText(String.format(Locale.US,
+                                        "Downloading… %.1f MB", dl / (1024f * 1024f)));
+                            }
+                        });
+                    }
+                }
+                fos.flush();
+            }
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static void launchApkInstaller(Activity activity, File apkFile, String fallbackUrl) {
+        try {
+            Uri apkUri = FileProvider.getUriForFile(
+                    activity,
+                    activity.getPackageName() + ".fileprovider",
+                    apkFile
+            );
+            Intent installIntent = new Intent(Intent.ACTION_VIEW);
+            installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+            installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.startActivity(installIntent);
+        } catch (Exception e) {
+            Toast.makeText(activity, "Opening browser installer instead…", Toast.LENGTH_SHORT).show();
+            openUrl(activity, fallbackUrl);
+        }
     }
 
     private static void openUrl(Activity activity, String url) {

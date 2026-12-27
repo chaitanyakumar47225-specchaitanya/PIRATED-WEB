@@ -46,11 +46,11 @@ async function authorizedJson(url, options = {}) {
 }
 
 export async function checkDriveConnection() {
-  return authorizedJson("/api/drive/health", { method: "GET", timeoutMs: 18_000 });
+  return authorizedJson("/api/v2/media/health", { method: "GET", timeoutMs: 18_000 });
 }
 
 export async function listRootDriveFolders() {
-  return authorizedJson("/api/drive/folders", { method: "GET", timeoutMs: 18_000 });
+  return authorizedJson("/api/v2/media/roots", { method: "GET", timeoutMs: 18_000 });
 }
 
 export async function scanDriveCourse({ course, folderId = "", courseName = "", onProgress }) {
@@ -81,7 +81,7 @@ export async function scanDriveCourse({ course, folderId = "", courseName = "", 
       batch
     });
 
-    const result = await authorizedJson("/api/drive/scan", {
+    const result = await authorizedJson("/api/v2/media/index", {
       method: "POST",
       timeoutMs: 25_000,
       body: JSON.stringify({ course, folderId: folderId || undefined, courseName: courseName || undefined, cursor })
@@ -112,7 +112,7 @@ export async function scanDriveCourse({ course, folderId = "", courseName = "", 
 
 export async function createDriveTicketInfo(file, course, mode = "inline") {
   if (!file?.driveFileId) throw new Error("This file has no Drive ID.");
-  return authorizedJson("/api/drive/ticket", {
+  return authorizedJson("/api/v2/media/token", {
     method: "POST",
     body: JSON.stringify({
       fileId: file.driveFileId,

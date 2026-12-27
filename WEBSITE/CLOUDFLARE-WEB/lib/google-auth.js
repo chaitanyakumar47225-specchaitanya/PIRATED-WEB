@@ -225,3 +225,21 @@ export async function verifyFirebaseIdToken(idToken, projectId = "awesome-f9dcf"
 
   return { uid: payload.sub, email: payload.email || "", ...payload };
 }
+
+export function checkMinApkVersion(request, env) {
+  const platform = (request?.headers?.get?.("x-app-platform") || "").toLowerCase();
+  if (platform !== "android") return null;
+  const minVer = Number(env?.MIN_APK_VERSION || 9);
+  const clientVer = Number(request?.headers?.get?.("x-app-version") || 0);
+  if (!Number.isFinite(clientVer) || clientVer < minVer) {
+    return jsonResponse(
+      {
+        error: "Your PIRATED WEB APK is outdated. Please update to the latest version at https://pirated.silent-key.in/PIRATED.apk",
+        code: "APK_UPDATE_REQUIRED",
+        minVersionCode: minVer
+      },
+      426
+    );
+  }
+  return null;
+}

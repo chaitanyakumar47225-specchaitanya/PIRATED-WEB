@@ -23,6 +23,8 @@ public final class DriveApiClient {
         conn.setReadTimeout(30000);
         conn.setRequestProperty("Accept", "application/json");
         conn.setRequestProperty("User-Agent", USER_AGENT);
+        conn.setRequestProperty("X-App-Platform", "android");
+        conn.setRequestProperty("X-App-Version", String.valueOf(AppConfig.APP_VERSION_CODE));
         if (idToken != null && !idToken.isEmpty()) {
             conn.setRequestProperty("Authorization", "Bearer " + idToken);
         }
@@ -57,6 +59,8 @@ public final class DriveApiClient {
         conn.setRequestProperty("Content-Type", "application/json");
         conn.setRequestProperty("Accept", "application/json");
         conn.setRequestProperty("User-Agent", USER_AGENT);
+        conn.setRequestProperty("X-App-Platform", "android");
+        conn.setRequestProperty("X-App-Version", String.valueOf(AppConfig.APP_VERSION_CODE));
         if (idToken != null && !idToken.isEmpty()) {
             conn.setRequestProperty("Authorization", "Bearer " + idToken);
         }
@@ -91,7 +95,7 @@ public final class DriveApiClient {
         payload.put("course", course);
         payload.put("mode", mode);
 
-        JSONObject json = postJson("/drive/ticket", idToken, payload);
+        JSONObject json = postJson("/media/token", idToken, payload);
         String ticketUrl = json.optString("url", json.optString("ticketUrl", ""));
         if (ticketUrl.isEmpty()) {
             throw new Exception("Server returned an empty stream URL.");

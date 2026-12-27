@@ -20,6 +20,6 @@ awesome-f9dcf-*.json
 .netlify/
 .wrangler/
 .DS_Store
-pirated-release.jks
-*.jks
-*.keystore
+
+# Allow public APK update manifest on both websites
+!apk-version.json
