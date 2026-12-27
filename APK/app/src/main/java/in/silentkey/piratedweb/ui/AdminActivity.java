@@ -267,7 +267,7 @@ public class AdminActivity extends AppCompatActivity {
                     if (opt.name != null && !opt.name.isEmpty()) payload.put("courseName", opt.name);
                     if (cursor != null && !cursor.isEmpty()) payload.put("cursor", cursor);
 
-                    JSONObject out = DriveApiClient.postJson("/media/index", res.getToken(), payload);
+                    JSONObject out = DriveApiClient.postJson("/media/sync", res.getToken(), payload);
                     JSONArray recs = out.optJSONArray("records");
                     if (recs != null) {
                         for (int i = 0; i < recs.length(); i++) {

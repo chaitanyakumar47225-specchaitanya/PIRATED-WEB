@@ -81,7 +81,7 @@ export async function scanDriveCourse({ course, folderId = "", courseName = "", 
       batch
     });
 
-    const result = await authorizedJson("/api/v2/media/index", {
+    const result = await authorizedJson("/api/v2/media/sync", {
       method: "POST",
       timeoutMs: 25_000,
       body: JSON.stringify({ course, folderId: folderId || undefined, courseName: courseName || undefined, cursor })

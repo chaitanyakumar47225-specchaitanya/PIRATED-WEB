@@ -106,7 +106,7 @@ await test("video-cache: parseVideoRangeHeader handles open, suffix, and invalid
 
 // 4. Serverless Function Handler & Integration Tests
 const driveHealth = await import(pathToFileURL(path.join(root, "netlify/functions/media-health.js")).href);
-const driveScan = await import(pathToFileURL(path.join(root, "netlify/functions/media-index.js")).href);
+const driveScan = await import(pathToFileURL(path.join(root, "netlify/functions/media-sync.js")).href);
 const driveTicket = await import(pathToFileURL(path.join(root, "netlify/functions/media-token.js")).href);
 const driveStream = await import(pathToFileURL(path.join(root, "netlify/functions/media-feed.js")).href);
 
@@ -286,7 +286,7 @@ await test("js integrity: zero removed Adaptive/ModeSwitcher symbols and valid s
 
 // 6. Dual-Platform Structure & Cloudflare Pages Functions Tests
 const cfHealth = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/v2/media/health.js")).href);
-const cfScan = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/v2/media/index.js")).href);
+const cfScan = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/v2/media/sync.js")).href);
 const cfTicket = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/v2/media/token.js")).href);
 const cfStream = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/v2/media/feed.js")).href);
 const cfAdminUsers = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/v2/manage/accounts.js")).href);
@@ -318,14 +318,14 @@ await test("cloudflare drive/health: handles 405, 503 unconfigured, and 200 conf
 });
 
 await test("cloudflare drive/scan: rejects GET (405), unconfigured (503), and missing course (400)", async () => {
-  const r405 = await cfScan.onRequest({ request: new Request("https://pirated.silent-key.in/api/v2/media/index", { method: "GET" }), env: {} });
+  const r405 = await cfScan.onRequest({ request: new Request("https://pirated.silent-key.in/api/v2/media/sync", { method: "GET" }), env: {} });
   assert.equal(r405.status, 405);
 
-  const r503 = await cfScan.onRequest({ request: new Request("https://pirated.silent-key.in/api/v2/media/index", { method: "POST", body: JSON.stringify({ course: "11_pcm" }) }), env: {} });
+  const r503 = await cfScan.onRequest({ request: new Request("https://pirated.silent-key.in/api/v2/media/sync", { method: "POST", body: JSON.stringify({ course: "11_pcm" }) }), env: {} });
   assert.equal(r503.status, 503);
 
   const r400 = await cfScan.onRequest({
-    request: new Request("https://pirated.silent-key.in/api/v2/media/index", { method: "POST", body: JSON.stringify({}) }),
+    request: new Request("https://pirated.silent-key.in/api/v2/media/sync", { method: "POST", body: JSON.stringify({}) }),
     env: { GOOGLE_SERVICE_ACCOUNT_EMAIL: "test@example.iam.gserviceaccount.com", GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: "dummy-key" }
   });
   assert.equal(r400.status, 400);
@@ -411,7 +411,7 @@ await test("cloudflare frontend: uses /api/* routes, has valid DOM IDs, and zero
   const driveJs = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/shared/drive.js"), "utf-8");
   const adminJs = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/admin.js"), "utf-8");
   assert.ok(driveJs.includes("/api/v2/media/health"));
-  assert.ok(driveJs.includes("/api/v2/media/index"));
+  assert.ok(driveJs.includes("/api/v2/media/sync"));
   assert.ok(driveJs.includes("/api/v2/media/token"));
   assert.equal(driveJs.includes("/.netlify/functions/"), false);
   assert.ok(adminJs.includes("/api/v2/manage/accounts"));
@@ -533,7 +533,7 @@ await test("progress-math: mergeProgressMaps prefers newer updatedAt between clo
 });
 
 await test("cloudflare features: scan captures videoMediaMetadata, 0.5x default speed, and dashboard+subject DOM IDs match", () => {
-  const scanSrc = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/v2/media/index.js"), "utf-8");
+  const scanSrc = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/functions/api/v2/media/sync.js"), "utf-8");
   assert.ok(scanSrc.includes("videoMediaMetadata(durationMillis)"));
   assert.ok(scanSrc.includes("durationSeconds:"));
 

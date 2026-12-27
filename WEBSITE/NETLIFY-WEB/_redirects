@@ -1,7 +1,7 @@
 /api/v2/media/feed      /.netlify/functions/media-feed      200
 /api/v2/media/roots     /.netlify/functions/media-roots     200
 /api/v2/media/health    /.netlify/functions/media-health    200
-/api/v2/media/index     /.netlify/functions/media-index     200
+/api/v2/media/sync     /.netlify/functions/media-sync     200
 /api/v2/media/token     /.netlify/functions/media-token     200
 /api/v2/manage/accounts /.netlify/functions/manage-accounts 200
 /api/drive/stream       /.netlify/functions/drive-stream    200
