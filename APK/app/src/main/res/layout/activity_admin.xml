@@ -427,7 +427,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:text="APK Update &amp; Lock Settings"
-                android:textColor="@color/accent_blue"
+                android:textColor="@color/accent"
                 android:textStyle="bold" />
 
             <EditText
