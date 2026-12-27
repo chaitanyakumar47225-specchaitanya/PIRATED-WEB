@@ -1,10 +1,10 @@
 {
-  "latestVersionCode": 10,
-  "latestVersionName": "8.17.1",
-  "minRequiredVersionCode": 10,
+  "latestVersionCode": 11,
+  "latestVersionName": "8.17.2",
+  "minRequiredVersionCode": 11,
   "forceUpdate": true,
   "apkUrl": "https://pirated.silent-key.in/PIRATED.apk",
   "backupApkUrl": "https://pirated-web.netlify.app/PIRATED.apk",
   "webUrl": "https://pirated.silent-key.in",
-  "changelog": "Fixed Drive Folder Synchronizer endpoint (/api/v2/media/sync) and enforced v8.17.1 minimum build."
+  "changelog": "Signed with permanent release keystore so all future in-app updates install smoothly without package conflicts."
 }
