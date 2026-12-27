@@ -229,7 +229,7 @@ export async function verifyFirebaseIdToken(idToken, projectId = "awesome-f9dcf"
 export function checkMinApkVersion(request, env) {
   const platform = (request?.headers?.get?.("x-app-platform") || "").toLowerCase();
   if (platform !== "android") return null;
-  const minVer = Number(env?.MIN_APK_VERSION || 9);
+  const minVer = Number(env?.MIN_APK_VERSION || 10);
   const clientVer = Number(request?.headers?.get?.("x-app-version") || 0);
   if (!Number.isFinite(clientVer) || clientVer < minVer) {
     return jsonResponse(

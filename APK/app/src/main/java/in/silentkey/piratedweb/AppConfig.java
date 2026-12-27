@@ -6,7 +6,7 @@ public final class AppConfig {
     public static final String PRIMARY_WEB_URL = "https://pirated.silent-key.in";
     public static final String BACKUP_WEB_URL = "https://pirated-web.netlify.app";
     public static final String BASE_API_URL = SITE_ORIGIN + "/api/v2";
-    public static final int APP_VERSION_CODE = 9;
+    public static final int APP_VERSION_CODE = 10;
 
     // Public Firebase client config (never store service-account keys in an APK)
     public static final String FIREBASE_API_KEY = "AIzaSyCmO1d4oQfAiQkplLPfIbcinzefOJONksU";
