@@ -7,7 +7,7 @@ import {
   getBacklogAlarmTier,
   mergeProgressMaps,
   resolveVideoDuration
-} from "./progress-math.js";
+} from "./progress-math.js?v=8.17.4";
 
 export { ENCODED_SPEED_MULTIPLIER, computeVideoStats, formatBacklogHours, getBacklogAlarmTier, mergeProgressMaps, resolveVideoDuration };
 

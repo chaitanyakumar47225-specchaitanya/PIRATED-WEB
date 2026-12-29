@@ -248,13 +248,13 @@ await test("dom: all getElementById calls across all 5 core pages match HTML IDs
   }
 });
 
-await test("sw & security: network-first JS/CSS, v8.17.3 cache-bust, no Adaptive Player, no exposed secrets", () => {
+await test("sw & security: network-first JS/CSS, v8.17.4 cache-bust, no Adaptive Player, no exposed secrets", () => {
   const sw = fs.readFileSync(path.join(root, "WEBSITE/NETLIFY-WEB/sw.js"), "utf-8");
-  assert.ok(sw.includes("pirated-web-shell-v8.17.3"));
+  assert.ok(sw.includes("pirated-web-shell-v8.17.4"));
   assert.ok(sw.includes('if (["style", "script"].includes(destination)) {\n    event.respondWith(networkFirstPage(event.request));'));
 
   const subjHtml = fs.readFileSync(path.join(root, "WEBSITE/NETLIFY-WEB/subject.html"), "utf-8");
-  assert.ok(subjHtml.includes("subject.js?v=8.17.3"));
+  assert.ok(subjHtml.includes("subject.js?v=8.17.4"));
   assert.equal(subjHtml.includes("modeAdaptiveBtn"), false);
 
   const forbidden = ["WEBSITE/NETLIFY-WEB/admin-setup.html", "WEBSITE/NETLIFY-WEB/assets/js/pages/admin-setup.js", "scripts/bootstrap-admin.mjs"];
@@ -479,7 +479,7 @@ await test("cloudflare continuous stream: open Range forwards bytes=0- unclamped
   const cfSubj = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/pages/subject.js"), "utf-8");
   assert.ok(cfSubj.includes("Streaming continuously via Cloudflare Edge."));
   const cfSw = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/sw.js"), "utf-8");
-  assert.ok(cfSw.includes("pirated-web-shell-v8.17.3"));
+  assert.ok(cfSw.includes("pirated-web-shell-v8.17.4"));
   assert.ok(cfSubj.includes("Reconnecting to faster Google Drive route"));
   const cfSubjHtml = fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/subject.html"), "utf-8");
   assert.ok(cfSubjHtml.includes('preload="auto"'));
@@ -617,7 +617,7 @@ await test("v8.17.0 security: legacy endpoints return 426 and old Android X-App-
 });
 
 
-await test("v8.17.3: 6-tier Backlog Alarm UI, APK Resume card, and v8.17.3 version alignment", async () => {
+await test("v8.17.4: 6-tier Backlog Alarm UI, APK Resume card, and v8.17.4 version alignment", async () => {
   const pm = await import(pathToFileURL(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/assets/js/shared/progress-math.js")).href);
   assert.equal(pm.getBacklogAlarmTier(0, "overall").key, "cleared");
   assert.equal(pm.getBacklogAlarmTier(3 * 3600, "overall").key, "low");
@@ -636,16 +636,16 @@ await test("v8.17.3: 6-tier Backlog Alarm UI, APK Resume card, and v8.17.3 versi
 
   const cfVer = JSON.parse(fs.readFileSync(path.join(root, "WEBSITE/CLOUDFLARE-WEB/public/apk-version.json"), "utf8"));
   const nfVer = JSON.parse(fs.readFileSync(path.join(root, "WEBSITE/NETLIFY-WEB/apk-version.json"), "utf8"));
-  assert.equal(cfVer.latestVersionCode, 12);
-  assert.equal(cfVer.latestVersionName, "8.17.3");
+  assert.equal(cfVer.latestVersionCode, 13);
+  assert.equal(cfVer.latestVersionName, "8.17.4");
   assert.deepEqual(cfVer, nfVer);
 
   const dashXml = fs.readFileSync(path.join(root, "APK/app/src/main/res/layout/activity_dashboard.xml"), "utf8");
   assert.ok(dashXml.includes("resumeLectureButton"));
   assert.ok(dashXml.includes("dashAlarmBadge"));
   const gradle = fs.readFileSync(path.join(root, "APK/app/build.gradle"), "utf8");
-  assert.ok(gradle.includes("versionCode 12"));
-  assert.ok(gradle.includes('versionName "8.17.3"'));
+  assert.ok(gradle.includes("versionCode 13"));
+  assert.ok(gradle.includes('versionName "8.17.4"'));
 });
 
 console.log(`\nTests complete: ${passed} passed, ${failed} failed.`);

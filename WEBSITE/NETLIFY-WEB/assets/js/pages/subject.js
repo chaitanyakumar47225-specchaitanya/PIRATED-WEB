@@ -25,7 +25,7 @@ import {
   persistLastWatched,
   persistVideoProgress,
   resolveVideoDuration
-} from "../shared/progress.js";
+} from "../shared/progress.js?v=8.17.4";
 import { escapeHtml, naturalCompare } from "../shared/utils.js";
 import { fillUserUi, renderEmpty, showToast, wireCommonUi } from "../shared/ui.js";
 

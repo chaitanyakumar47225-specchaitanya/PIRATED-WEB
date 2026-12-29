@@ -1,6 +1,6 @@
 import { formatMediaTime } from "../shared/video.js";
 import { isVideoFile } from "../shared/drive.js";
-import { ENCODED_SPEED_MULTIPLIER, computeVideoStats, formatBacklogHours, getBacklogAlarmTier, getInitialProgressMap } from "../shared/progress.js";
+import { ENCODED_SPEED_MULTIPLIER, computeVideoStats, formatBacklogHours, getBacklogAlarmTier, getInitialProgressMap } from "../shared/progress.js?v=8.17.4";
 import { collection, doc, getDoc, getDocs, query, where } from "https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js";
 import { db } from "../shared/firebase.js";
 import {
