@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#07111f">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <title>Dashboard | PIRATED WEB</title>
-  <link rel="stylesheet" href="/assets/css/app.css?v=8.17.0">
-  <script type="module" src="/assets/js/pages/dashboard.js?v=8.17.0" defer></script>
+  <link rel="stylesheet" href="/assets/css/app.css?v=8.17.3">
+  <script type="module" src="/assets/js/pages/dashboard.js?v=8.17.3" defer></script>
 </head>
 <body>
 <div class="site-shell">
@@ -18,7 +18,7 @@
   <div class="topbar-actions">
     
     <a class="brand" href="/dashboard.html" aria-label="PIRATED WEB dashboard">
-      <span class="brand-mark brand-mark-emblem" aria-hidden="true"><img src="/favicon.svg?v=8.17.0" alt="" width="38" height="38"></span>
+      <span class="brand-mark brand-mark-emblem" aria-hidden="true"><img src="/favicon.svg?v=8.17.3" alt="" width="38" height="38"></span>
       <span class="brand-copy"><small>Student learning portal</small><strong>PIRATED WEB</strong></span>
     </a>
   </div>
@@ -63,9 +63,10 @@
         <div id="dashProgressBar" style="background: linear-gradient(90deg, #38bdf8, #34d399); height: 100%; width: 0%; transition: width 0.3s ease;"></div>
       </div>
     </article>
-    <article class="card">
+    <article class="card" id="dashBacklogCard">
       <p class="label">Backlog remaining</p>
       <div class="stat"><strong id="dashBacklogHours">—</strong><span id="dashBacklogSpeeds">Calculating hours…</span></div>
+      <span class="backlog-alarm-pill" id="dashBacklogAlarmBadge" hidden></span>
     </article>
     <article class="card">
       <p class="label">Total watched</p>

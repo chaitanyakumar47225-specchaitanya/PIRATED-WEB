@@ -20,6 +20,7 @@ import {
   ENCODED_SPEED_MULTIPLIER,
   computeVideoStats,
   formatBacklogHours,
+  getBacklogAlarmTier,
   getInitialProgressMap,
   persistLastWatched,
   persistVideoProgress,
@@ -769,6 +770,20 @@ function renderFolderProgress(videos) {
   folderCompletedBadge.textContent = `${stats.completedVideos} / ${stats.totalVideos} completed`;
   folderCompletedText.textContent = `${stats.percentComplete}% complete`;
   folderProgressBar.style.width = `${stats.percentComplete}%`;
+  const tier = getBacklogAlarmTier(stats.backlogSeconds, "folder");
+  folderBacklogText.style.color = tier.color;
+  const folderCard = document.getElementById("folderProgressCard");
+  const folderAlarmBadge = document.getElementById("folderAlarmBadge");
+  if (folderCard) {
+    folderCard.classList.remove("backlog-tier-cleared", "backlog-tier-low", "backlog-tier-moderate", "backlog-tier-high", "backlog-tier-severe", "backlog-tier-critical");
+    folderCard.classList.add(`backlog-tier-${tier.key}`);
+  }
+  if (folderAlarmBadge) {
+    folderAlarmBadge.textContent = tier.label;
+    folderAlarmBadge.style.color = tier.color;
+    folderAlarmBadge.hidden = false;
+  }
+  document.body.classList.toggle("backlog-critical-glow", tier.key === "critical");
   if (stats.backlogSeconds < 60) {
     folderBacklogText.textContent = "0m backlog · All caught up!";
   } else {

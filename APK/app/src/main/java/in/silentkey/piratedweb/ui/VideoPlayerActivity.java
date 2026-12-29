@@ -354,8 +354,17 @@ public class VideoPlayerActivity extends AppCompatActivity {
         rec.put("completed", isCompleted);
         rec.put("updatedAt", System.currentTimeMillis());
 
+        Map<String, Object> lw = new HashMap<>();
+        lw.put("fileId", fileId);
+        lw.put("title", fileName != null ? fileName : "Lecture");
+        lw.put("course", course != null ? course : "11_pcm");
+        lw.put("time", watchedSec);
+        lw.put("duration", rawDur);
+        lw.put("updatedAt", System.currentTimeMillis());
+
         Map<String, Object> update = new HashMap<>();
         update.put("videoProgress." + fileId, rec);
+        update.put("lastWatched", lw);
         update.put("updatedAt", FieldValue.serverTimestamp());
         mDb.collection("users").document(user.getUid()).update(update);
     }

@@ -197,6 +197,9 @@ public final class AppUpdateChecker {
         if (mustLock) {
             msg.append("\n\nTap 'Download & Install' to update directly inside the app, or open the Web Portal to continue studying immediately.");
         }
+        if (currentCode <= 10) {
+            msg.append("\n\nNote: If Android shows a 'package conflict' error (only when upgrading from v8.17.1 or older), uninstall the old app once and install the new APK via Browser Download. All v8.17.2+ updates install automatically without conflict.");
+        }
 
         activity.runOnUiThread(() -> {
             if (activity.isFinishing() || activity.isDestroyed()) return;

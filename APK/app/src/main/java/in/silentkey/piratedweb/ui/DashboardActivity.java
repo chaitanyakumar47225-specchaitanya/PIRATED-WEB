@@ -24,6 +24,7 @@ import java.util.Map;
 
 import in.silentkey.piratedweb.AppConfig;
 import in.silentkey.piratedweb.AppUpdateChecker;
+import in.silentkey.piratedweb.BacklogAlarmHelper;
 import in.silentkey.piratedweb.DriveApiClient;
 import in.silentkey.piratedweb.R;
 
@@ -39,8 +40,11 @@ public class DashboardActivity extends AppCompatActivity {
     private final Map<String, String> courseLabels = new HashMap<>();
     private String activeCourse = "11_pcm";
 
-    private TextView welcomeText, courseBadgeText, dashCompletedText, dashBacklogText, dashWatchedText;
-    private ProgressBar dashProgressBar;
+    private TextView welcomeText, courseBadgeText, dashCompletedText, dashBacklogText, dashAlarmBadge, dashWatchedText;
+    private TextView resumeTitleText, resumeMetaText;
+    private ProgressBar dashProgressBar, resumeProgressBar;
+    private LinearLayout studyTrackerCard, resumeCard;
+    private Button resumeLectureButton;
     private HorizontalScrollView courseSwitcherScroll;
     private LinearLayout courseSwitcherContainer;
 
@@ -72,9 +76,16 @@ public class DashboardActivity extends AppCompatActivity {
         welcomeText = findViewById(R.id.welcomeText);
         courseBadgeText = findViewById(R.id.courseBadgeText);
         dashCompletedText = findViewById(R.id.dashCompletedText);
+        studyTrackerCard = findViewById(R.id.studyTrackerCard);
         dashBacklogText = findViewById(R.id.dashBacklogText);
+        dashAlarmBadge = findViewById(R.id.dashAlarmBadge);
         dashWatchedText = findViewById(R.id.dashWatchedText);
         dashProgressBar = findViewById(R.id.dashProgressBar);
+        resumeCard = findViewById(R.id.resumeCard);
+        resumeTitleText = findViewById(R.id.resumeTitleText);
+        resumeMetaText = findViewById(R.id.resumeMetaText);
+        resumeProgressBar = findViewById(R.id.resumeProgressBar);
+        resumeLectureButton = findViewById(R.id.resumeLectureButton);
         courseSwitcherScroll = findViewById(R.id.courseSwitcherScroll);
         courseSwitcherContainer = findViewById(R.id.courseSwitcherContainer);
 
@@ -212,6 +223,12 @@ public class DashboardActivity extends AppCompatActivity {
                         long totalRealSec = 0;
                         long watchedRealSec = 0;
 
+                        String fallbackFileId = null;
+                        String fallbackTitle = null;
+                        long fallbackRawWatched = 0L;
+                        long fallbackRawDur = 0L;
+                        long fallbackUpdatedAt = -1L;
+
                         for (DocumentSnapshot d : contentSnap.getDocuments()) {
                             String itemType = d.getString("itemType");
                             if ("folder".equals(itemType) || "course-root".equals(itemType)) continue;
@@ -240,6 +257,19 @@ public class DashboardActivity extends AppCompatActivity {
                                     : 0L;
                             long realWatched = done ? realDur : Math.min(realDur, rawWatched * AppConfig.ENCODED_SPEED_MULTIPLIER);
 
+                            if (!done && rawWatched > 5 && fileId != null) {
+                                long upd = (rec != null && rec.get("updatedAt") instanceof Number)
+                                        ? ((Number) rec.get("updatedAt")).longValue()
+                                        : 0L;
+                                if (upd >= fallbackUpdatedAt) {
+                                    fallbackUpdatedAt = upd;
+                                    fallbackFileId = fileId;
+                                    fallbackTitle = name != null ? name : "Lecture";
+                                    fallbackRawWatched = rawWatched;
+                                    fallbackRawDur = rawDur;
+                                }
+                            }
+
                             if (done) completedVideos++;
                             totalRealSec += realDur;
                             watchedRealSec += realWatched;
@@ -257,8 +287,61 @@ public class DashboardActivity extends AppCompatActivity {
                                     + DriveApiClient.formatDuration(Math.round(backlogSec / 1.5)) + " at 1.5× · "
                                     + DriveApiClient.formatDuration(backlogSec / 2) + " at 2×)");
                         }
+                        BacklogAlarmHelper.Tier tier = BacklogAlarmHelper.resolveTier(backlogSec, false);
+                        BacklogAlarmHelper.applyToCard(studyTrackerCard, dashAlarmBadge, dashBacklogText, dashProgressBar, tier);
                         dashWatchedText.setText("Watched " + DriveApiClient.formatDuration(watchedRealSec)
                                 + " of " + DriveApiClient.formatDuration(totalRealSec) + " total");
+
+                        // Populate home-screen Continue Watching / Resume Lecture card
+                        Map<String, Object> lastWatched = (Map<String, Object>) userSnap.get("lastWatched");
+                        String rFileId = null;
+                        String rTitle = null;
+                        String rCourse = activeCourse;
+                        long rRawTime = 0L;
+                        long rRawDur = 0L;
+
+                        if (lastWatched != null && lastWatched.get("fileId") instanceof String) {
+                            String lwCourse = lastWatched.get("course") instanceof String ? (String) lastWatched.get("course") : activeCourse;
+                            if (activeCourse.equals(lwCourse) || "admin".equals(userRole)) {
+                                rFileId = (String) lastWatched.get("fileId");
+                                rTitle = lastWatched.get("title") instanceof String ? (String) lastWatched.get("title") : "Resume Lecture";
+                                rCourse = lwCourse;
+                                rRawTime = lastWatched.get("time") instanceof Number ? ((Number) lastWatched.get("time")).longValue() : 0L;
+                                rRawDur = lastWatched.get("duration") instanceof Number ? ((Number) lastWatched.get("duration")).longValue() : 0L;
+                            }
+                        }
+                        if (rFileId == null && fallbackFileId != null) {
+                            rFileId = fallbackFileId;
+                            rTitle = fallbackTitle;
+                            rCourse = activeCourse;
+                            rRawTime = fallbackRawWatched;
+                            rRawDur = fallbackRawDur;
+                        }
+
+                        if (rFileId != null && !rFileId.isEmpty()) {
+                            final String launchId = rFileId;
+                            final String launchTitle = rTitle != null ? rTitle : "Lecture";
+                            final String launchCourse = rCourse;
+                            final long launchDur = rRawDur;
+                            long realCur = rRawTime * AppConfig.ENCODED_SPEED_MULTIPLIER;
+                            long realTot = Math.max(1L, rRawDur * AppConfig.ENCODED_SPEED_MULTIPLIER);
+                            int rPct = rRawDur > 0 ? Math.min(100, Math.max(0, (int) Math.round((rRawTime * 100.0) / rRawDur))) : 0;
+                            resumeTitleText.setText(launchTitle);
+                            resumeProgressBar.setProgress(rPct);
+                            resumeMetaText.setText("Watched " + DriveApiClient.formatDuration(realCur)
+                                    + (rRawDur > 0 ? " of " + DriveApiClient.formatDuration(realTot) + " (" + rPct + "%)" : ""));
+                            resumeLectureButton.setOnClickListener(v -> {
+                                Intent intent = new Intent(DashboardActivity.this, VideoPlayerActivity.class);
+                                intent.putExtra("file_id", launchId);
+                                intent.putExtra("file_name", launchTitle);
+                                intent.putExtra("course", launchCourse);
+                                intent.putExtra("duration_seconds", launchDur);
+                                startActivity(intent);
+                            });
+                            resumeCard.setVisibility(View.VISIBLE);
+                        } else {
+                            resumeCard.setVisibility(View.GONE);
+                        }
                     })
                     .addOnFailureListener(e -> dashCompletedText.setText("Could not load course progress."));
         });

@@ -1471,3 +1471,60 @@ a:not(.button):not(.action-card):not(.brand):not(.icon-button):not(.back-button)
 .video-container.video-blurred .viewer-video {
   filter: blur(22px);
 }
+
+/* === 6-Tier Escalating Backlog Alarm UI (v8.17.3) === */
+.backlog-alarm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 1px solid currentColor;
+  background: rgba(15, 23, 42, 0.7);
+}
+.backlog-tier-cleared {
+  border-color: rgba(52, 211, 153, 0.45) !important;
+  background: linear-gradient(135deg, rgba(6, 78, 59, 0.35), rgba(7, 17, 31, 0.94)) !important;
+}
+.backlog-tier-low {
+  border-color: rgba(56, 189, 248, 0.38) !important;
+}
+.backlog-tier-moderate {
+  border-color: rgba(245, 158, 11, 0.55) !important;
+  background: linear-gradient(135deg, rgba(120, 53, 15, 0.32), rgba(7, 17, 31, 0.95)) !important;
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.14);
+}
+.backlog-tier-high {
+  border-color: rgba(249, 115, 22, 0.7) !important;
+  background: linear-gradient(135deg, rgba(154, 52, 18, 0.38), rgba(7, 17, 31, 0.95)) !important;
+  box-shadow: 0 0 22px rgba(249, 115, 22, 0.22);
+}
+.backlog-tier-severe {
+  border-color: rgba(239, 68, 68, 0.85) !important;
+  background: linear-gradient(135deg, rgba(127, 29, 29, 0.5), rgba(15, 12, 24, 0.96)) !important;
+  box-shadow: 0 0 26px rgba(239, 68, 68, 0.3);
+}
+.backlog-tier-critical {
+  border-color: rgba(255, 45, 85, 0.95) !important;
+  background: linear-gradient(135deg, rgba(153, 27, 27, 0.62), rgba(20, 7, 18, 0.97)) !important;
+  animation: backlogEmergencyPulse 1.6s ease-in-out infinite;
+}
+@keyframes backlogEmergencyPulse {
+  0%, 100% {
+    box-shadow: 0 0 14px rgba(255, 45, 85, 0.35), inset 0 0 12px rgba(255, 45, 85, 0.12);
+    border-color: rgba(255, 45, 85, 0.95);
+  }
+  50% {
+    box-shadow: 0 0 34px rgba(255, 45, 85, 0.75), inset 0 0 20px rgba(255, 45, 85, 0.24);
+    border-color: rgba(254, 202, 202, 0.95);
+  }
+}
+body.backlog-critical-glow .topbar {
+  border-bottom: 1px solid rgba(255, 45, 85, 0.65);
+  box-shadow: 0 4px 24px rgba(220, 38, 38, 0.28);
+}

@@ -1,10 +1,10 @@
 {
-  "latestVersionCode": 11,
-  "latestVersionName": "8.17.2",
-  "minRequiredVersionCode": 11,
+  "latestVersionCode": 12,
+  "minRequiredVersionCode": 12,
+  "latestVersionName": "8.17.3",
   "forceUpdate": true,
   "apkUrl": "https://pirated.silent-key.in/PIRATED.apk",
   "backupApkUrl": "https://pirated-web.netlify.app/PIRATED.apk",
   "webUrl": "https://pirated.silent-key.in",
-  "changelog": "Signed with permanent release keystore so all future in-app updates install smoothly without package conflicts."
+  "changelog": "6-tier escalating Backlog Alarm UI (0h to 50h+ pulsing emergency), home-screen Continue Watching & Resume Lecture button, cross-synced progress, and clear package-conflict upgrade guidance."
 }

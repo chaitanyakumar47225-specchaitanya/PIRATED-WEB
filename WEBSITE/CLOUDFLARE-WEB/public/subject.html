@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#07111f">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <title>Folder | PIRATED WEB</title>
-  <link rel="stylesheet" href="/assets/css/app.css?v=8.17.0">
-  <script type="module" src="/assets/js/pages/subject.js?v=8.17.0" defer></script>
+  <link rel="stylesheet" href="/assets/css/app.css?v=8.17.3">
+  <script type="module" src="/assets/js/pages/subject.js?v=8.17.3" defer></script>
 </head>
 <body>
 <div class="site-shell">
@@ -18,7 +18,7 @@
   <div class="topbar-actions">
     <button class="back-button" id="folderBackButton" type="button" data-back="/classes.html" aria-label="Go back">←</button>
     <a class="brand" href="/dashboard.html" aria-label="PIRATED WEB dashboard">
-      <span class="brand-mark brand-mark-emblem" aria-hidden="true"><img src="/favicon.svg?v=8.17.0" alt="" width="38" height="38"></span>
+      <span class="brand-mark brand-mark-emblem" aria-hidden="true"><img src="/favicon.svg?v=8.17.3" alt="" width="38" height="38"></span>
       <span class="brand-copy"><small>Student learning portal</small><strong>PIRATED WEB</strong></span>
     </a>
   </div>
@@ -36,13 +36,13 @@
     <p>Browse course lectures, notes, and practice sheets mirrored directly from Google Drive.</p>
   </section>
   <section class="section" id="folderProgressSection" hidden>
-    <div class="card" style="display: flex; flex-direction: column; gap: 10px; border-color: rgba(56, 189, 248, 0.35); background: linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(7, 17, 31, 0.95));">
+    <div class="card" id="folderProgressCard" style="display: flex; flex-direction: column; gap: 10px; border-color: rgba(56, 189, 248, 0.35); background: linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(7, 17, 31, 0.95));">
       <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px;">
         <div>
           <span class="badge badge-success" id="folderCompletedBadge">0 / 0 completed</span>
           <strong id="folderCompletedText" style="margin-left: 8px; color: #f8fafc;">0% complete</strong>
         </div>
-        <div id="folderBacklogText" style="color: #38bdf8; font-weight: 600; font-size: 0.95rem;">Calculating backlog…</div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;"><div id="folderBacklogText" style="color: #38bdf8; font-weight: 600; font-size: 0.95rem;">Calculating backlog…</div><span class="backlog-alarm-pill" id="folderAlarmBadge" style="margin-top:0;" hidden></span></div>
       </div>
       <div style="background: rgba(255,255,255,0.1); height: 7px; border-radius: 4px; overflow: hidden;">
         <div id="folderProgressBar" style="background: linear-gradient(90deg, #38bdf8, #34d399); height: 100%; width: 0%; transition: width 0.3s ease;"></div>

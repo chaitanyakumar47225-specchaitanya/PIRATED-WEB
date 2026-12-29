@@ -69,7 +69,7 @@ function mapRootFolderToCourseId(folder) {
 export const handler = async (event) => {
   const appPlatform = String(event.headers?.["x-app-platform"] || event.headers?.["X-App-Platform"] || "").toLowerCase();
   if (appPlatform === "android") {
-    const minApk = Number(process.env.MIN_APK_VERSION || 11);
+    const minApk = Number(process.env.MIN_APK_VERSION || 12);
     const clientApk = Number(event.headers?.["x-app-version"] || event.headers?.["X-App-Version"] || 0);
     if (!Number.isFinite(clientApk) || clientApk < minApk) {
       return {

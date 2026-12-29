@@ -4,11 +4,12 @@ import {
   ENCODED_SPEED_MULTIPLIER,
   computeVideoStats,
   formatBacklogHours,
+  getBacklogAlarmTier,
   mergeProgressMaps,
   resolveVideoDuration
 } from "./progress-math.js";
 
-export { ENCODED_SPEED_MULTIPLIER, computeVideoStats, formatBacklogHours, mergeProgressMaps, resolveVideoDuration };
+export { ENCODED_SPEED_MULTIPLIER, computeVideoStats, formatBacklogHours, getBacklogAlarmTier, mergeProgressMaps, resolveVideoDuration };
 
 const LOCAL_MAP_PREFIX = "pw_progress_v1_";
 

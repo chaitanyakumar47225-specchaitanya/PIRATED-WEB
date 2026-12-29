@@ -83,3 +83,25 @@ export function formatBacklogHours(seconds) {
   if (hours === 0) return `${minutes}m`;
   return minutes > 0 ? `${hours}h ${String(minutes).padStart(2, "0")}m` : `${hours}h`;
 }
+
+export function getBacklogAlarmTier(backlogSeconds, scope = "overall") {
+  const safeSec = Math.max(0, Number(backlogSeconds || 0));
+  if (safeSec < 60) {
+    return { key: "cleared", level: 0, label: "All caught up", shortLabel: "Cleared", color: "#34d399", isPulsing: false };
+  }
+  const hours = safeSec / 3600;
+  const cuts = scope === "folder" ? [2, 6, 12, 25] : [5, 15, 30, 50];
+  if (hours < cuts[0]) {
+    return { key: "low", level: 1, label: "On track", shortLabel: "Low", color: "#38bdf8", isPulsing: false };
+  }
+  if (hours < cuts[1]) {
+    return { key: "moderate", level: 2, label: "Backlog building", shortLabel: "Moderate", color: "#f59e0b", isPulsing: false };
+  }
+  if (hours < cuts[2]) {
+    return { key: "high", level: 3, label: "High backlog", shortLabel: "High", color: "#f97316", isPulsing: false };
+  }
+  if (hours < cuts[3]) {
+    return { key: "severe", level: 4, label: "SEVERE BACKLOG — Lock in", shortLabel: "Severe", color: "#ef4444", isPulsing: false };
+  }
+  return { key: "critical", level: 5, label: "CRITICAL EMERGENCY — Clear now!", shortLabel: "Critical", color: "#ff2d55", isPulsing: true };
+}

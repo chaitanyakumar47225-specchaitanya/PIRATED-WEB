@@ -1,6 +1,6 @@
 import { formatMediaTime } from "../shared/video.js";
 import { isVideoFile } from "../shared/drive.js";
-import { ENCODED_SPEED_MULTIPLIER, computeVideoStats, formatBacklogHours, getInitialProgressMap } from "../shared/progress.js";
+import { ENCODED_SPEED_MULTIPLIER, computeVideoStats, formatBacklogHours, getBacklogAlarmTier, getInitialProgressMap } from "../shared/progress.js";
 import { collection, doc, getDoc, getDocs, query, where } from "https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js";
 import { db } from "../shared/firebase.js";
 import {
@@ -96,6 +96,23 @@ async function loadCourseProgressAndBacklog() {
     if (barEl) barEl.style.width = `${stats.percentComplete}%`;
 
     backlogEl.textContent = stats.backlogSeconds < 60 ? "0m" : formatBacklogHours(stats.backlogSeconds);
+    const tier = getBacklogAlarmTier(stats.backlogSeconds, "overall");
+    backlogEl.style.color = tier.color;
+    const backlogCard = document.getElementById("dashBacklogCard");
+    const alarmBadge = document.getElementById("dashBacklogAlarmBadge");
+    if (backlogCard) {
+      backlogCard.classList.remove("backlog-tier-cleared", "backlog-tier-low", "backlog-tier-moderate", "backlog-tier-high", "backlog-tier-severe", "backlog-tier-critical");
+      backlogCard.classList.add(`backlog-tier-${tier.key}`);
+    }
+    if (alarmBadge) {
+      alarmBadge.textContent = tier.label;
+      alarmBadge.style.color = tier.color;
+      alarmBadge.hidden = false;
+    }
+    if (barEl && tier.level >= 4) {
+      barEl.style.background = `linear-gradient(90deg, ${tier.color}, #f97316)`;
+    }
+    document.body.classList.toggle("backlog-critical-glow", tier.key === "critical");
     if (stats.backlogSeconds < 60) {
       speedsEl.textContent = "All caught up!";
     } else {

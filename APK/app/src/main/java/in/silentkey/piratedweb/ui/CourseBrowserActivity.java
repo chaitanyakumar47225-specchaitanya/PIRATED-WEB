@@ -9,6 +9,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -37,6 +38,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import in.silentkey.piratedweb.AppConfig;
+import in.silentkey.piratedweb.BacklogAlarmHelper;
 import in.silentkey.piratedweb.DriveApiClient;
 import in.silentkey.piratedweb.R;
 
@@ -64,7 +66,8 @@ public class CourseBrowserActivity extends AppCompatActivity {
     private final Deque<DriveItem> folderStack = new ArrayDeque<>();
     private DriveItem rootItem;
 
-    private TextView breadcrumbText, folderStatsText, emptyText;
+    private TextView breadcrumbText, folderStatsText, folderAlarmBadge, emptyText;
+    private LinearLayout folderStatsCard;
     private ProgressBar progressBar;
     private RecyclerView recyclerView;
 
@@ -83,7 +86,9 @@ public class CourseBrowserActivity extends AppCompatActivity {
         setTitle(courseLabel != null && !courseLabel.isEmpty() ? courseLabel : course);
 
         breadcrumbText = findViewById(R.id.breadcrumbText);
+        folderStatsCard = findViewById(R.id.folderStatsCard);
         folderStatsText = findViewById(R.id.folderStatsText);
+        folderAlarmBadge = findViewById(R.id.folderAlarmBadge);
         emptyText = findViewById(R.id.browserEmptyText);
         progressBar = findViewById(R.id.browserProgressBar);
         recyclerView = findViewById(R.id.categoryRecyclerView);
@@ -232,11 +237,28 @@ public class CourseBrowserActivity extends AppCompatActivity {
 
         int videosInFolder = 0;
         int doneInFolder = 0;
+        long folderBacklogSec = 0L;
         for (DriveItem item : children) {
             if (!"folder".equals(item.itemType) && DriveApiClient.isVideoItem(item.name, item.mimeType, item.resourceType)) {
                 videosInFolder++;
                 Map<String, Object> rec = progressMap.get(item.driveFileId);
-                if (rec != null && Boolean.TRUE.equals(rec.get("completed"))) doneInFolder++;
+                boolean done = rec != null && Boolean.TRUE.equals(rec.get("completed"));
+                if (done) {
+                    doneInFolder++;
+                } else {
+                    long rawDur = item.durationSeconds;
+                    if (rawDur <= 0 && rec != null && rec.get("duration") instanceof Number) {
+                        rawDur = ((Number) rec.get("duration")).longValue();
+                    }
+                    if (rawDur <= 0) {
+                        rawDur = item.size > 0 ? Math.max(300L, Math.min(10800L, item.size / 120000L)) : 2700L;
+                    }
+                    long realDur = rawDur * AppConfig.ENCODED_SPEED_MULTIPLIER;
+                    long rawWatched = (rec != null && rec.get("watched") instanceof Number)
+                            ? ((Number) rec.get("watched")).longValue() : 0L;
+                    long realWatched = Math.min(realDur, rawWatched * AppConfig.ENCODED_SPEED_MULTIPLIER);
+                    folderBacklogSec += Math.max(0L, realDur - realWatched);
+                }
             }
         }
 
@@ -257,9 +279,19 @@ public class CourseBrowserActivity extends AppCompatActivity {
             return a.name.compareToIgnoreCase(b.name);
         });
 
-        folderStatsText.setText(videosInFolder > 0
-                ? (doneInFolder + " / " + videosInFolder + " videos completed in this folder")
-                : (children.size() + " items"));
+        if (videosInFolder > 0) {
+            String blStr = folderBacklogSec < 60
+                    ? "0m backlog"
+                    : DriveApiClient.formatDuration(folderBacklogSec) + " backlog (" + DriveApiClient.formatDuration(folderBacklogSec / 2) + " at 2×)";
+            folderStatsText.setText(doneInFolder + " / " + videosInFolder + " completed · " + blStr);
+            BacklogAlarmHelper.Tier fTier = BacklogAlarmHelper.resolveTier(folderBacklogSec, true);
+            BacklogAlarmHelper.applyToCard(folderStatsCard, folderAlarmBadge, folderStatsText, null, fTier);
+        } else {
+            folderStatsText.setText(children.size() + " items");
+            folderStatsText.setTextColor(getResources().getColor(R.color.text_muted));
+            folderAlarmBadge.setVisibility(View.GONE);
+            folderStatsCard.setBackgroundColor(getResources().getColor(R.color.surface_card));
+        }
         emptyText.setVisibility(children.isEmpty() ? View.VISIBLE : View.GONE);
         recyclerView.setAdapter(new ItemAdapter(children));
     }
