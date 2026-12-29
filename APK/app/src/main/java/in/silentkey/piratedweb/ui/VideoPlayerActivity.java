@@ -358,7 +358,7 @@ public class VideoPlayerActivity extends AppCompatActivity {
         lw.put("fileId", fileId);
         lw.put("title", fileName != null ? fileName : "Lecture");
         lw.put("course", course != null ? course : "11_pcm");
-        lw.put("time", watchedSec);
+        lw.put("time", isCompleted && rawDur > 0 ? rawDur : rawPos);
         lw.put("duration", rawDur);
         lw.put("updatedAt", System.currentTimeMillis());
 
